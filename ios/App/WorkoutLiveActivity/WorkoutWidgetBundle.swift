@@ -5,5 +5,8 @@ import SwiftUI
 struct WorkoutWidgetBundle: WidgetBundle {
     var body: some Widget {
         WorkoutLiveActivityWidget()
+        AurelVitalityWidget()
+        AurelSleepWidget()
+        AurelMetricsWidget()
     }
 }

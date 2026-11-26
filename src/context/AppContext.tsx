@@ -1362,6 +1362,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (_) {}
   }, [isPaired, weekOffset, weekData, language]);
 
+  // Synchronisation des widgets iOS (écran verrouillé & écran d'accueil via App Group)
+  useEffect(() => {
+    if (weekOffset !== 0) return;
+    const cur = weekData?.[TODAY_INDEX];
+    if (!cur) return;
+    try {
+      const webkit = (window as unknown as {
+        webkit?: { messageHandlers?: { vytaWidgetSync?: { postMessage: (msg: unknown) => void } } };
+      }).webkit;
+      if (!webkit?.messageHandlers?.vytaWidgetSync) return;
+
+      const s = cur.sleep;
+      const sleepDurationMin = Math.max(0, (s?.deepMin || 0) + (s?.remMin || 0) + (s?.lightMin || 0));
+      const fmtMin = (m?: number) => {
+        if (m === undefined || m < 0) return '--:--';
+        const hh = Math.floor(m / 60) % 24;
+        const mm = m % 60;
+        return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      };
+
+      webkit.messageHandlers.vytaWidgetSync.postMessage({
+        score: Math.round(cur.score || 0),
+        bodyEnergy: Math.round(cur.bodyEnergy || 0),
+        batteryRing: Math.round(ring.batteryRing || 0),
+        sleepScore: Math.round(s?.score || 0),
+        sleepDurationMin: Math.round(sleepDurationMin),
+        sleepStartStr: sleepDurationMin > 0 ? fmtMin(s?.startMin) : '--:--',
+        sleepEndStr: sleepDurationMin > 0 ? fmtMin(s?.endMin) : '--:--',
+        bpm: Math.round(liveBpm > 0 ? liveBpm : (cur.bpm || cur.restingBpm || 0)),
+        hrv: Math.round(cur.hrv || 0),
+        spo2: Math.round(cur.spo2 || 0),
+        steps: Math.round(cur.steps || 0),
+        updatedAt: Math.floor(Date.now() / 1000),
+      });
+    } catch (_) {}
+  }, [weekOffset, weekData, ring.batteryRing, liveBpm]);
+
   const addManualNap = useCallback((napInput: {
     startMin: number;
     endMin: number;

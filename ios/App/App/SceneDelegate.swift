@@ -7,6 +7,9 @@ import UserNotifications
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 #if canImport(ActivityKit)
 @available(iOS 16.1, *)
@@ -152,6 +155,8 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
         self.webView?.configuration.userContentController.add(self, name: "vytaNotification")
         self.webView?.configuration.userContentController.removeScriptMessageHandler(forName: "vytaBleRadar")
         self.webView?.configuration.userContentController.add(self, name: "vytaBleRadar")
+        self.webView?.configuration.userContentController.removeScriptMessageHandler(forName: "vytaWidgetSync")
+        self.webView?.configuration.userContentController.add(self, name: "vytaWidgetSync")
         UNUserNotificationCenter.current().delegate = self
     }
 
@@ -169,6 +174,22 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
 
     // MARK: - WKScriptMessageHandler
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "vytaWidgetSync" {
+            guard
+                let dict = message.body as? [String: Any],
+                let jsonData = try? JSONSerialization.data(withJSONObject: dict),
+                let defaults = UserDefaults(suiteName: "group.lt.manodrabuziai.fr.ZCU3WN2ZW4")
+            else { return }
+            defaults.set(jsonData, forKey: "aurel_widget_snapshot")
+            defaults.synchronize()
+            #if canImport(WidgetKit)
+            if #available(iOS 14.0, *) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            #endif
+            return
+        }
+
         if message.name == "vytaBleRadar" {
             guard let dict = message.body as? [String: Any], let action = dict["action"] as? String else { return }
             if action == "start" {
