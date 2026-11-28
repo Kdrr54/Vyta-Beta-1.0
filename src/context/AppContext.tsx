@@ -521,9 +521,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLiveBpm(incomingLive);
       }
       if (data.heartRate !== undefined && data.heartRate >= 40 && data.heartRate <= 200) {
+        const daysAgo = data.daysAgo ?? 0;
         setWeekData((prev) => {
           const next = [...prev];
-          const idx = TODAY_INDEX;
+          const idx = TODAY_INDEX - daysAgo;
+          if (idx < 0 || idx >= 7) return prev;
           const cur = { ...(next[idx] || {}) } as DayMetrics;
           cur.bpm = data.heartRate!;
 
@@ -566,9 +568,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
       if (data.hrv !== undefined && data.hrv > 0) {
+        const daysAgo = data.daysAgo ?? 0;
         setWeekData((prev) => {
           const next = [...prev];
-          const idx = TODAY_INDEX;
+          const idx = TODAY_INDEX - daysAgo;
+          if (idx < 0 || idx >= 7) return prev;
           const cur = { ...(next[idx] || {}) } as DayMetrics;
           cur.hrv = data.hrv!;
           if (Array.isArray(data.hrvLog) && data.hrvLog.length === 48) {
@@ -594,7 +598,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const computedResp = parseFloat((14.4 - (baseHrv - 45) * 0.04 + (baseBpm - 60) * 0.05).toFixed(1));
             cur.resp = Math.max(12.0, Math.min(17.5, computedResp));
           }
-          syncBodyEnergy(cur, true, idx > 0 ? next[idx - 1] : undefined);
+          syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
           next[idx] = cur;
           cur.anomaly = computeImmunityAnomaly(cur, next, idx);
           try {
@@ -604,9 +608,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
       if (data.stress !== undefined && data.stress > 0) {
+        const daysAgo = data.daysAgo ?? 0;
         setWeekData((prev) => {
           const next = [...prev];
-          const idx = TODAY_INDEX;
+          const idx = TODAY_INDEX - daysAgo;
+          if (idx < 0 || idx >= 7) return prev;
           const cur = { ...(next[idx] || {}) } as DayMetrics;
           cur.stress = data.stress!;
           if (data.stressAvg !== undefined) cur.stressAvg = data.stressAvg;
@@ -624,7 +630,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const activePillars = [cur.pillars.sleep, cur.pillars.recovery, cur.pillars.activity].filter((v) => v > 0);
             cur.score = activePillars.length > 0 ? Math.round(activePillars.reduce((a, b) => a + b, 0) / activePillars.length) : 0;
           }
-          syncBodyEnergy(cur, true, idx > 0 ? next[idx - 1] : undefined);
+          syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
           next[idx] = cur;
           cur.anomaly = computeImmunityAnomaly(cur, next, idx);
           try {
@@ -766,7 +772,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const computedResp = parseFloat((14.4 - (baseHrv - 45) * 0.04 + (baseBpm - 60) * 0.05).toFixed(1));
             cur.resp = Math.max(12.0, Math.min(17.5, computedResp));
           }
-          syncBodyEnergy(cur, true, idx > 0 ? next[idx - 1] : undefined);
+          syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
           next[idx] = cur;
           cur.anomaly = computeImmunityAnomaly(cur, next, idx);
           try {
@@ -883,9 +889,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
       if (data.spo2 !== undefined && data.spo2 > 0) {
+        const daysAgo = data.daysAgo ?? 0;
         setWeekData((prev) => {
           const next = [...prev];
-          const idx = TODAY_INDEX;
+          const idx = TODAY_INDEX - daysAgo;
+          if (idx < 0 || idx >= 7) return prev;
           const cur = { ...(next[idx] || {}) } as DayMetrics;
           cur.spo2 = data.spo2!;
           if (data.spo2Min !== undefined) cur.spo2Min = data.spo2Min;

@@ -211,6 +211,7 @@ class QRingBleService {
   private hrLogDebounceTimer: any = null;
   private hrLogRangeMinutes = 5;
   private hrLogDoneResolvers: Array<() => void> = [];
+  private requestedHrDayOffset = 0;
   private lastHalfHourHrLog: number[] = [];
   private lastHalfHourHrLogDateKey = '';
   private bigDataWaiters: Array<{ ids: number[]; resolve: () => void }> = [];
@@ -220,10 +221,12 @@ class QRingBleService {
   private stressDebounceTimer: any = null;
   private stressTotalPackets = 0;
   private stressPeriodMinutes = 60;
+  private requestedStressDayOffset = 0;
   private hrvLogSlots: number[] = new Array(48).fill(0);
   private hrvDebounceTimer: any = null;
   private hrvTotalPackets = 0;
   private hrvPeriodMinutes = 60;
+  private requestedHrvDayOffset = 0;
   private hrvLiveFallbackActive = false;
   private hrvLiveNativeReceived = false;
   private hrvLiveFallbackTimer: any = null;
@@ -1978,15 +1981,18 @@ class QRingBleService {
     });
   }
 
-  public async requestHeartRateLog(waitForCompletion = false): Promise<boolean> {
-    console.log('[QRing BLE] Requesting full-day 30-min heart rate logs from ring memory (Command 21 / 0x15)...');
+  public async requestHeartRateLog(waitForCompletion = false, dayOffset = 0): Promise<boolean> {
+    this.requestedHrDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
+    console.log(`[QRing BLE] Requesting full-day 30-min heart rate logs (Command 21 / 0x15, dayOffset=${this.requestedHrDayOffset})...`);
     this.hrLogReadings = [];
     this.hrLogFramesExpected = 0;
 
     const waitPromise = waitForCompletion ? this.waitForHrLogCompletion(1800) : null;
 
     const now = new Date();
-    const utcMidnightSec = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0) / 1000);
+    const utcMidnightSec =
+      Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0) / 1000) -
+      this.requestedHrDayOffset * 86400;
 
     const send0x15 = async (tsSec: number) => {
       const t0 = tsSec & 0xFF;
@@ -2130,18 +2136,20 @@ class QRingBleService {
   /**
    * Request stored 30-min HRV (VRC) history from ring flash memory (Command 0x39, 0 LEDs)
    */
-  public async requestHrvLog(): Promise<boolean> {
-    console.log('[QRing BLE] Requesting stored 30-min HRV (VRC) history (Command 0x39, 0 LEDs)...');
-    const pkt = this.makePacket(0x39, [0x00]);
+  public async requestHrvLog(dayOffset = 0): Promise<boolean> {
+    this.requestedHrvDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
+    console.log(`[QRing BLE] Requesting stored 30-min HRV (VRC) history (Command 0x39, dayOffset=${this.requestedHrvDayOffset}, 0 LEDs)...`);
+    const pkt = this.makePacket(0x39, [this.requestedHrvDayOffset & 0xFF]);
     return await this.writeBytes(pkt);
   }
 
   /**
    * Request stored 30-min Stress (Pression) history from ring flash memory (Command 0x37, 0 LEDs)
    */
-  public async requestStressLog(): Promise<boolean> {
-    console.log('[QRing BLE] Requesting stored 30-min Stress history (Command 0x37, 0 LEDs)...');
-    const pkt = this.makePacket(0x37, [0x00]);
+  public async requestStressLog(dayOffset = 0): Promise<boolean> {
+    this.requestedStressDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
+    console.log(`[QRing BLE] Requesting stored 30-min Stress history (Command 0x37, dayOffset=${this.requestedStressDayOffset}, 0 LEDs)...`);
+    const pkt = this.makePacket(0x37, [this.requestedStressDayOffset & 0xFF]);
     return await this.writeBytes(pkt);
   }
 
@@ -2208,8 +2216,12 @@ class QRingBleService {
         ? 30
         : 5;
     const slotsPerDay = Math.floor(1440 / slotMin);
+    const daysAgo = this.requestedHrDayOffset;
+    const targetDate = new Date(now.getTime() - daysAgo * 86400 * 1000);
     const minutesSinceMidnight = now.getHours() * 60 + now.getMinutes();
-    const currentSlot = Math.min(slotsPerDay - 1, Math.max(0, Math.floor(minutesSinceMidnight / slotMin)));
+    const currentSlot = daysAgo === 0
+      ? Math.min(slotsPerDay - 1, Math.max(0, Math.floor(minutesSinceMidnight / slotMin)))
+      : slotsPerDay - 1;
 
     // Future slots (> currentSlot) or beyond 24h (> slotsPerDay - 1) are zeroed out:
     const clampedLog = this.hrLogReadings.slice(0, slotsPerDay).map((bpm, slotIdx) => {
@@ -2260,9 +2272,11 @@ class QRingBleService {
       );
 
       // Enregistrer dans l'activité les heures réelles où la bague a mesuré le BPM
-      const dateKey = this.getTodayDateKey(now);
-      this.lastHalfHourHrLog = [...halfHourLog];
-      this.lastHalfHourHrLogDateKey = dateKey;
+      const dateKey = this.getTodayDateKey(targetDate);
+      if (daysAgo === 0) {
+        this.lastHalfHourHrLog = [...halfHourLog];
+        this.lastHalfHourHrLogDateKey = dateKey;
+      }
       const bpmEvents: RingMeasureEvent[] = [];
       clampedLog.forEach((bpm, slotIdx) => {
         if (bpm < 40 || bpm > 200) return;
@@ -2283,6 +2297,7 @@ class QRingBleService {
       this.upsertMeasureEvents(bpmEvents);
 
       this.notify({
+        daysAgo,
         heartRate: latestBpm,
         heartRateLog: halfHourLog,
         minBpm,
@@ -2367,7 +2382,11 @@ class QRingBleService {
       this.stressDebounceTimer = null;
     }
     const now = new Date();
-    const currentHalfSlot = Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)));
+    const daysAgo = this.requestedStressDayOffset;
+    const targetDate = new Date(now.getTime() - daysAgo * 86400 * 1000);
+    const currentHalfSlot = daysAgo === 0
+      ? Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)))
+      : 47;
     const clamped = this.stressLogSlots.map((v, idx) => (idx <= currentHalfSlot && v > 0 && v <= 100 ? v : 0));
     const valid = clamped.filter((v) => v > 0 && v <= 100);
     if (valid.length === 0) return;
@@ -2377,9 +2396,9 @@ class QRingBleService {
     const stressMin = Math.min(...valid);
     const stressMax = Math.max(...valid);
     console.log(
-      `[QRing BLE] Finalized 30-min Stress Log (0x37): latest=${latestStress}, avg=${stressAvg}, min=${stressMin}, max=${stressMax}`
+      `[QRing BLE] Finalized 30-min Stress Log (0x37, daysAgo=${daysAgo}): latest=${latestStress}, avg=${stressAvg}, min=${stressMin}, max=${stressMax}`
     );
-    const dateKey = this.getTodayDateKey(now);
+    const dateKey = this.getTodayDateKey(targetDate);
     const stressEvents: RingMeasureEvent[] = [];
     clamped.forEach((v, slotIdx) => {
       if (v <= 0) return;
@@ -2399,6 +2418,7 @@ class QRingBleService {
     });
     this.upsertMeasureEvents(stressEvents);
     this.notify({
+      daysAgo,
       stress: latestStress,
       stressAvg,
       stressMin,
@@ -2417,14 +2437,18 @@ class QRingBleService {
       this.hrvDebounceTimer = null;
     }
     const now = new Date();
-    const currentHalfSlot = Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)));
+    const daysAgo = this.requestedHrvDayOffset;
+    const targetDate = new Date(now.getTime() - daysAgo * 86400 * 1000);
+    const currentHalfSlot = daysAgo === 0
+      ? Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)))
+      : 47;
     const clamped = this.hrvLogSlots.map((v, idx) => (idx <= currentHalfSlot && v >= 5 && v < 250 ? v : 0));
     const valid = clamped.filter((v) => v >= 5 && v < 250);
     if (valid.length === 0) return;
 
     const latestHrv = valid[valid.length - 1];
-    console.log(`[QRing BLE] Finalized 30-min HRV Log (0x39): latest=${latestHrv} ms (${valid.length} points)`);
-    const dateKey = this.getTodayDateKey(now);
+    console.log(`[QRing BLE] Finalized 30-min HRV Log (0x39, daysAgo=${daysAgo}): latest=${latestHrv} ms (${valid.length} points)`);
+    const dateKey = this.getTodayDateKey(targetDate);
     const hrvEvents: RingMeasureEvent[] = [];
     clamped.forEach((v, slotIdx) => {
       if (v < 5) return;
@@ -2444,6 +2468,7 @@ class QRingBleService {
     });
     this.upsertMeasureEvents(hrvEvents);
     this.notify({
+      daysAgo,
       hrv: latestHrv,
       hrvLog: clamped,
       isConnected: true,
@@ -2799,18 +2824,19 @@ class QRingBleService {
       return;
     }
 
-    // 2. SPO2 HISTORY (dataId = 0x2A) — Gadgetbridge YawellRingPacketHandler.historicalSpo2 verbatim
+    // 2. SPO2 HISTORY (dataId = 0x2A) — Gadgetbridge YawellRingPacketHandler.historicalSpo2 verbatim (multi-day)
     if (dataId === 0x2A) {
       const now = new Date();
       const currentHalfSlot = Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)));
-      const spo2Log: number[] = new Array(48).fill(0);
-      let latestSpo2 = 0;
-      let minSpo2 = 101;
-      let maxSpo2 = 0;
-
       let index = 6;
       while (index - 6 < payloadLen && index < bytes.length) {
         const daysAgo = bytes[index++] & 0xFF;
+        const spo2Log: number[] = new Array(48).fill(0);
+        let latestSpo2 = 0;
+        let minSpo2 = 101;
+        let maxSpo2 = 0;
+        const maxSlot = daysAgo === 0 ? currentHalfSlot : 47;
+
         for (let hour = 0; hour < 24 && index + 1 < bytes.length && index - 6 < payloadLen; hour++) {
           const b0 = bytes[index++] & 0xFF;
           const b1 = bytes[index++] & 0xFF;
@@ -2818,71 +2844,54 @@ class QRingBleService {
           const slot1 = hour * 2 + 1;
           const v0 = b0 >= 70 && b0 <= 100 ? b0 : 0;
           const v1 = b1 >= 70 && b1 <= 100 ? b1 : 0;
-          if (daysAgo === 0) {
-            if (v0 > 0 && slot0 <= currentHalfSlot) {
-              latestSpo2 = v0;
-              if (v0 < minSpo2) minSpo2 = v0;
-              if (v0 > maxSpo2) maxSpo2 = v0;
-              spo2Log[slot0] = v0;
-            }
-            // Journaliser tous les créneaux SpO2 réels (y compris :30 si le firmware a allumé la LED rouge)
-            if (v1 > 0 && slot1 <= currentHalfSlot) {
-              const dk = this.getTodayDateKey(now);
-              const t1 = this.formatMinutesHHMM(slot1 * 30);
-              this.upsertMeasureEvents([{
-                id: `${dk}|spo2|${t1}`,
-                dateKey: dk,
-                time: t1,
-                minutesOfDay: slot1 * 30,
-                kind: 'spo2',
-                label: 'SpO2',
-                value: `${v1}%`,
-                led: 'red',
-                source: 'auto',
-              }]);
-            }
-            // Enregistrer la vraie mesure SpO2 sur :30 si v1 est présent dans la flash de la bague
-            if (v1 > 0 && slot1 <= currentHalfSlot) {
-              latestSpo2 = v1;
-              if (v1 < minSpo2) minSpo2 = v1;
-              if (v1 > maxSpo2) maxSpo2 = v1;
-              spo2Log[slot1] = v1;
-            }
+          if (v0 > 0 && slot0 <= maxSlot) {
+            latestSpo2 = v0;
+            if (v0 < minSpo2) minSpo2 = v0;
+            if (v0 > maxSpo2) maxSpo2 = v0;
+            spo2Log[slot0] = v0;
+          }
+          if (v1 > 0 && slot1 <= maxSlot) {
+            latestSpo2 = v1;
+            if (v1 < minSpo2) minSpo2 = v1;
+            if (v1 > maxSpo2) maxSpo2 = v1;
+            spo2Log[slot1] = v1;
           }
         }
-        if (daysAgo === 0) break;
-      }
 
-      if (latestSpo2 >= 70 && latestSpo2 <= 100) {
-        const dk = this.getTodayDateKey(now);
-        const spo2Events: RingMeasureEvent[] = [];
-        spo2Log.forEach((v, sIdx) => {
-          if (v >= 70 && v <= 100) {
-            const tm = this.formatMinutesHHMM(sIdx * 30);
-            spo2Events.push({
-              id: `${dk}|spo2|${tm}`,
-              dateKey: dk,
-              time: tm,
-              minutesOfDay: sIdx * 30,
-              kind: 'spo2',
-              label: 'SpO2',
-              value: `${v}%`,
-              led: 'red',
-              source: 'auto',
+        if (daysAgo <= 6 && latestSpo2 >= 70 && latestSpo2 <= 100) {
+          if (daysAgo === 0) {
+            const dk = this.getTodayDateKey(now);
+            const spo2Events: RingMeasureEvent[] = [];
+            spo2Log.forEach((v, sIdx) => {
+              if (v >= 70 && v <= 100) {
+                const tm = this.formatMinutesHHMM(sIdx * 30);
+                spo2Events.push({
+                  id: `${dk}|spo2|${tm}`,
+                  dateKey: dk,
+                  time: tm,
+                  minutesOfDay: sIdx * 30,
+                  kind: 'spo2',
+                  label: 'SpO2',
+                  value: `${v}%`,
+                  led: 'red',
+                  source: 'auto',
+                });
+              }
             });
+            this.upsertMeasureEvents(spo2Events);
           }
-        });
-        this.upsertMeasureEvents(spo2Events);
-        console.log(
-          `[QRing BLE] Parsed BigData SpO2 (0x2A): latest=${latestSpo2}%, min=${minSpo2 <= 100 ? minSpo2 : latestSpo2}%, max=${maxSpo2 >= 70 ? maxSpo2 : latestSpo2}%`
-        );
-        this.notify({
-          spo2: latestSpo2,
-          spo2Min: minSpo2 <= 100 ? minSpo2 : latestSpo2,
-          spo2Max: maxSpo2 >= 70 ? maxSpo2 : latestSpo2,
-          spo2Log: spo2Log.some((v) => v > 0) ? spo2Log : undefined,
-          isConnected: true,
-        });
+          console.log(
+            `[QRing BLE] Parsed BigData SpO2 (0x2A, daysAgo=${daysAgo}): latest=${latestSpo2}%, min=${minSpo2 <= 100 ? minSpo2 : latestSpo2}%, max=${maxSpo2 >= 70 ? maxSpo2 : latestSpo2}%`
+          );
+          this.notify({
+            daysAgo,
+            spo2: latestSpo2,
+            spo2Min: minSpo2 <= 100 ? minSpo2 : latestSpo2,
+            spo2Max: maxSpo2 >= 70 ? maxSpo2 : latestSpo2,
+            spo2Log: spo2Log.some((v) => v > 0) ? spo2Log : undefined,
+            isConnected: true,
+          });
+        }
       }
       return;
     }
@@ -3042,9 +3051,27 @@ class QRingBleService {
         await this.requestTemperatureData();
         await tempWait;
 
-        // 9. Steps and activity detail (0x43 15-min slots + 0x07 daily register)
+        // 9. Steps and activity detail (0x43 15-min slots)
         await this.requestStepsData(0);
         await new Promise((r) => setTimeout(r, 140));
+
+        // 10. One-time daily catch-up for yesterday (daysAgo=1) so skipped days still sync completely
+        try {
+          const yDate = new Date(Date.now() - 86400 * 1000);
+          const yKey = this.getTodayDateKey(yDate);
+          const alreadySynced = typeof window !== 'undefined' && localStorage.getItem('vyta_yesterday_synced_key') === yKey;
+          if (!alreadySynced || force) {
+            await this.requestHeartRateLog(true, 1);
+            await this.requestHrvLog(1);
+            await new Promise((r) => setTimeout(r, 420));
+            await this.requestStressLog(1);
+            await new Promise((r) => setTimeout(r, 420));
+            await this.requestStepsData(1);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('vyta_yesterday_synced_key', yKey);
+            }
+          }
+        } catch (_) {}
 
         console.log('[QRing BLE] === Fast Hardware Data Sync Completed ===');
         return true;
