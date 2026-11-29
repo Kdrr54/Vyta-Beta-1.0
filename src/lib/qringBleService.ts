@@ -306,7 +306,7 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 13 &&
+            parsed?.cfgVer === 14 &&
             typeof parsed?.minutes === 'number' &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
           ) {
@@ -1830,32 +1830,31 @@ class QRingBleService {
       this.boundaryAlignTimer = null;
     }
 
-    const enabledByte = mins > 0 ? 0x01 : 0x02; // 0x01 = enable, 0x02 = disable in Colmi R02 firmware
-    const stressTempMinsByte = mins > 0 ? (mins & 0xFF) : 0x00; // Follows chosen mode (30m in Performance, 1h in Endurance)
-    const hrvMinsByte = mins > 0 ? (mins & 0xFF) : 0x00; // Follows chosen mode (30m in Performance, 1h in Endurance)
-    const spo2MinsByte = mins > 0 ? (mins & 0xFF) : 0x00; // Follows chosen mode (30m in Performance, 1h in Endurance)
+    const enabledByte16 = mins > 0 ? 0x01 : 0x02; // 0x16 (HR): 0x01 = enable, 0x02 = disable
+    const enabledBytePref = mins > 0 ? 0x01 : 0x00; // 0x2C/0x36/0x38/0x3A: 0x01 = enable, 0x00 = disable
+    const safeMinsByte = (mins > 0 ? mins : 60) & 0xFF; // Never send 0x00 interval (causes 1-min infinite loop on firmware)
     console.log(
-      `[QRing BLE] Programming cadence: HR=${mins}m, Stress/Temp=${mins > 0 ? `${stressTempMinsByte}m` : 'OFF'}, VRC=${mins > 0 ? `${hrvMinsByte}m` : 'OFF'}, SpO2=${mins > 0 ? `${spo2MinsByte}m` : 'OFF'}`
+      `[QRing BLE] Programming cadence: HR=${mins}m, Temp=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, VRC=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, SpO2=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, StressHW=OFF`
     );
 
     // 1. Heart rate (0x16) — primary scheduled green LED timer
-    const ok16 = await this.writeBytes(this.makePacket(0x16, [0x02, enabledByte, mins & 0xFF]));
+    const ok16 = await this.writeBytes(this.makePacket(0x16, [0x02, enabledByte16, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 2. SpO2 (0x2C) — RED+IR LED (1h cadence)
-    await this.writeBytes(this.makePacket(0x2C, [0x02, enabledByte, spo2MinsByte]));
+    // 2. SpO2 (0x2C) — RED+IR LED (follows 30m/1h mode)
+    await this.writeBytes(this.makePacket(0x2C, [0x02, enabledBytePref, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 3. HRV (0x38) — 1h cadence
-    await this.writeBytes(this.makePacket(0x38, [0x02, enabledByte, hrvMinsByte]));
+    // 3. HRV (0x38) — follows 30m/1h mode
+    await this.writeBytes(this.makePacket(0x38, [0x02, enabledBytePref, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 4. Stress (0x36) — disable duplicate green LED timer (Stress is derived from real HRV+HR on each 30m/1h slot)
-    await this.writeBytes(this.makePacket(0x36, [0x02, 0x02, 0x00]));
+    // 4. Stress (0x36) — 0x00 = disabled + safeMinsByte fallback so firmware can NEVER loop at 0m
+    await this.writeBytes(this.makePacket(0x36, [0x02, 0x00, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
     // 5. Temperature (0x3A) — NTC thermistor (0 LEDs, follows 30m/1h mode)
-    await this.writeBytes(this.makePacket(0x3A, [0x02, enabledByte, stressTempMinsByte]));
+    await this.writeBytes(this.makePacket(0x3A, [0x02, enabledBytePref, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 140));
 
     if (ok16) {
@@ -1865,7 +1864,7 @@ class QRingBleService {
           localStorage.setItem(
             'vyta_hw_programmed_interval',
             JSON.stringify({
-              cfgVer: 13,
+              cfgVer: 14,
               deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
               minutes: mins,
               needsAlign: this.needsBoundaryAlign,
