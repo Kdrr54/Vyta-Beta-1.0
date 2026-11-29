@@ -10,6 +10,38 @@ export interface PushNotificationPayload {
 }
 
 const STORAGE_KEY = 'vyta_push_notifications';
+const SETTINGS_KEY = 'aurel_notif_settings';
+
+export interface NotificationSettings {
+  batteryEnabled: boolean;
+  anomalyEnabled: boolean;
+}
+
+const DEFAULT_SETTINGS: NotificationSettings = {
+  batteryEnabled: true,
+  anomalyEnabled: true,
+};
+
+export const getNotificationSettings = (): NotificationSettings => {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<NotificationSettings>;
+    return {
+      batteryEnabled: parsed.batteryEnabled ?? true,
+      anomalyEnabled: parsed.anomalyEnabled ?? true,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+};
+
+export const saveNotificationSettings = (next: NotificationSettings) => {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent('aurel:notif-settings-changed', { detail: next }));
+  } catch (_) {}
+};
 
 const DEFAULT_NOTIFICATIONS: PushNotificationPayload[] = [];
 
@@ -53,11 +85,46 @@ export const requestBrowserNotificationPermission = async (): Promise<boolean> =
   }
 };
 
+export const isCategoryEnabled = (category: PushNotificationPayload['category']): boolean => {
+  const settings = getNotificationSettings();
+  if (category === 'battery') return settings.batteryEnabled;
+  if (category === 'anomaly') return settings.anomalyEnabled;
+  return true;
+};
+
+export const schedulePlannedPush = (
+  identifier: string,
+  title: string,
+  body: string,
+  delaySeconds: number,
+  category: PushNotificationPayload['category'] = 'battery'
+) => {
+  if (!isCategoryEnabled(category)) return;
+  postNativeNotificationMessage({
+    action: 'schedulePlanned',
+    identifier,
+    title,
+    body,
+    delaySeconds: Math.max(1, Math.round(delaySeconds)),
+    category,
+  });
+};
+
+export const cancelPlannedPush = (identifiers: string | string[]) => {
+  const list = Array.isArray(identifiers) ? identifiers : [identifiers];
+  if (list.length === 0) return;
+  postNativeNotificationMessage({
+    action: 'cancelPlanned',
+    identifiers: list,
+  });
+};
+
 export const dispatchApplePush = (
   title: string,
   body: string,
   category: PushNotificationPayload['category'] = 'battery'
 ) => {
+  if (!isCategoryEnabled(category)) return;
   const notifs = getStoredNotifications();
   const newNotif: PushNotificationPayload = {
     id: `notif-${Date.now()}`,

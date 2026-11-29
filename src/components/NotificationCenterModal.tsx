@@ -5,6 +5,9 @@ import {
   saveNotifications,
   requestBrowserNotificationPermission,
   dispatchApplePush,
+  getNotificationSettings,
+  saveNotificationSettings,
+  NotificationSettings,
   PushNotificationPayload,
 } from '../lib/apnsService';
 import { Bell, X, Battery, AlertTriangle, Shield } from 'lucide-react';
@@ -16,9 +19,16 @@ interface NotificationCenterModalProps {
 export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = ({ onClose }) => {
   const { isClosing, handleClose } = useModalAnimation(onClose);
   const [notifs, setNotifs] = useState<PushNotificationPayload[]>(getStoredNotifications());
+  const [settings, setSettings] = useState<NotificationSettings>(getNotificationSettings());
   const [permGranted, setPermGranted] = useState<boolean>(
     'Notification' in window && Notification.permission === 'granted'
   );
+
+  const toggleSetting = (key: keyof NotificationSettings) => {
+    const next = { ...settings, [key]: !settings[key] };
+    setSettings(next);
+    saveNotificationSettings(next);
+  };
 
   const handleAskPermission = async () => {
     const ok = await requestBrowserNotificationPermission();
@@ -88,7 +98,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           border: '1px solid rgba(255, 255, 255, 0.08)',
           borderRadius: '16px',
           padding: '14px',
-          marginBottom: '16px',
+          marginBottom: '12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -119,6 +129,76 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
               Activer
             </button>
           )}
+        </div>
+
+        {/* Alert Preferences */}
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid rgba(255, 255, 255, 0.07)',
+          borderRadius: '16px',
+          padding: '10px 14px',
+          marginBottom: '16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}>
+          {[
+            {
+              key: 'batteryEnabled' as const,
+              icon: <Battery size={14} color="#FAF7F2" />,
+              title: 'Batterie (≤ 20 % & 100 %)',
+              desc: 'Inclut les rappels planifiés si l’app se ferme',
+            },
+            {
+              key: 'anomalyEnabled' as const,
+              icon: <AlertTriangle size={14} color="#FF5A52" />,
+              title: 'Détection d’anomalies',
+              desc: 'Température, VRC, SpO2 bas ou FC inhabituelle',
+            },
+          ].map((item) => {
+            const active = settings[item.key];
+            return (
+              <div
+                key={item.key}
+                onClick={() => toggleSetting(item.key)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <div style={{ flexShrink: 0 }}>{item.icon}</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#FFF' }}>{item.title}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{item.desc}</div>
+                  </div>
+                </div>
+                <div style={{
+                  width: '40px',
+                  height: '22px',
+                  borderRadius: '999px',
+                  background: active ? '#34C759' : 'rgba(255,255,255,0.16)',
+                  position: 'relative',
+                  transition: 'background 0.2s ease',
+                  flexShrink: 0,
+                }}>
+                  <div style={{
+                    width: '18px',
+                    height: '18px',
+                    borderRadius: '50%',
+                    background: '#FFF',
+                    position: 'absolute',
+                    top: '2px',
+                    left: active ? '20px' : '2px',
+                    transition: 'left 0.2s ease',
+                  }} />
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {/* Notifications History List */}

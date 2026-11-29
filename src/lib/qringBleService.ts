@@ -2624,36 +2624,72 @@ class QRingBleService {
         const todayKey = this.getTodayDateKey(new Date());
         const hasTodayHrSlots = dAgo === 0 && this.lastHalfHourHrLogDateKey === todayKey && this.lastHalfHourHrLog.length === 48;
 
-        const isRingOffDaytimeBlock = (b: SleepDayRecord): boolean => {
-          // Purely daytime window (10:00 -> 20:30 same day, does not cross midnight)
-          if (b.normStart < 600 || b.normEnd > 1230 || b.normEnd <= b.normStart) return false;
-          // If we have today's HR log and zero valid pulse (>=40 bpm) was detected in that window, ring was off the finger!
-          if (hasTodayHrSlots) {
-            const firstSlot = Math.max(0, Math.floor(b.normStart / 30));
-            const lastSlot = Math.min(47, Math.floor((b.normEnd - 1) / 30));
-            if (lastSlot >= firstSlot) {
-              let validHrCount = 0;
-              for (let s = firstSlot; s <= lastSlot; s++) {
-                if (this.lastHalfHourHrLog[s] >= 40 && this.lastHalfHourHrLog[s] <= 200) {
-                  validHrCount++;
+        const isRingOffBlock = (b: SleepDayRecord): boolean => {
+          if (b.normEnd <= b.normStart) return false;
+          const dur = (b.lightMin + b.deepMin + b.remMin + b.awakeMin) || (b.normEnd - b.normStart);
+
+          // 1. Check recorded charging windows (ring on dock -> accelerometer stillness + dock reflection)
+          if (dAgo === 0 && typeof localStorage !== 'undefined') {
+            try {
+              const rawWin = localStorage.getItem('aurel_charging_windows');
+              if (rawWin) {
+                const windows = JSON.parse(rawWin) as Array<{ start: number; end: number }>;
+                const dayMidnight = new Date();
+                dayMidnight.setHours(0, 0, 0, 0);
+                const baseMs = dayMidnight.getTime();
+                const sleepStartMs = baseMs + b.normStart * 60000;
+                const sleepEndMs = baseMs + b.normEnd * 60000;
+                const sleepSpan = Math.max(1, sleepEndMs - sleepStartMs);
+                let overlapMs = 0;
+                for (const w of windows) {
+                  const oStart = Math.max(sleepStartMs, w.start);
+                  const oEnd = Math.min(sleepEndMs, w.end);
+                  if (oEnd > oStart) overlapMs += oEnd - oStart;
+                }
+                if (overlapMs / sleepSpan >= 0.4) {
+                  console.log(`[QRing BLE] Ignoring sleep block overlapping charging dock (${b.normStart}->${b.normEnd}m, overlap=${Math.round((overlapMs / sleepSpan) * 100)}%).`);
+                  return true;
                 }
               }
-              if (validHrCount === 0) {
-                console.log(`[QRing BLE] Ignoring daytime ring-off block (${b.normStart}->${b.normEnd}m, 0 valid HR slots).`);
-                return true;
+            } catch (_) {}
+          }
+
+          // 2. Check today's HR log across BOTH daytime and nocturnal windows
+          if (hasTodayHrSlots) {
+            const overlapStart = Math.max(0, b.normStart);
+            const overlapEnd = Math.min(1439, b.normEnd);
+            if (overlapEnd > overlapStart) {
+              const firstSlot = Math.max(0, Math.floor(overlapStart / 30));
+              const lastSlot = Math.min(47, Math.floor((overlapEnd - 1) / 30));
+              if (lastSlot >= firstSlot) {
+                const totalSlots = lastSlot - firstSlot + 1;
+                let validHrCount = 0;
+                for (let s = firstSlot; s <= lastSlot; s++) {
+                  if (this.lastHalfHourHrLog[s] >= 40 && this.lastHalfHourHrLog[s] <= 200) {
+                    validHrCount++;
+                  }
+                }
+                if (totalSlots >= 2 && validHrCount === 0) {
+                  console.log(`[QRing BLE] Ignoring ring-off sleep block (${b.normStart}->${b.normEnd}m, 0/${totalSlots} valid HR slots).`);
+                  return true;
+                }
+                if (totalSlots >= 6 && validHrCount / totalSlots < 0.25) {
+                  console.log(`[QRing BLE] Ignoring sparse ring-off sleep block (${b.normStart}->${b.normEnd}m, ${validHrCount}/${totalSlots} valid HR slots).`);
+                  return true;
+                }
               }
             }
           }
-          // Even without HR slots, a purely daytime >2h block (e.g. 16:15->19:15) is ring-off, never nocturnal sleep
-          const dur = (b.lightMin + b.deepMin + b.remMin + b.awakeMin) || (b.normEnd - b.normStart);
-          if (dur > 120) {
+
+          // 3. Even without HR slots, a purely daytime (10:00 -> 20:30) >2h block is ring-off, never nocturnal sleep
+          if (b.normStart >= 600 && b.normEnd <= 1230 && dur > 120) {
             console.log(`[QRing BLE] Ignoring long purely daytime block (${b.normStart}->${b.normEnd}m, ${dur}m) as ring-off.`);
             return true;
           }
           return false;
         };
 
-        const filteredBlocks = dayBlocks.filter((b) => !isRingOffDaytimeBlock(b));
+        const filteredBlocks = dayBlocks.filter((b) => !isRingOffBlock(b));
 
         if (filteredBlocks.length > 1) {
           const maxDur = Math.max(...filteredBlocks.map((b) => (b.lightMin + b.deepMin + b.remMin + b.awakeMin) || (b.normEnd - b.normStart)));

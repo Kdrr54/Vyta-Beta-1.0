@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { TabType, AppTheme, RingFinish, BiologicalSex, UserProfile, RingDevice, SensorIntervals, SensorIntervalOption, DayMetrics, NapRecord } from '../types';
 import { TODAY_INDEX, weekMetrics, ringDevice as defaultRing, defaultSensorIntervals, createEmptyWeekMetrics, emptyDayMetrics, calculateEstimatedBatteryDays, refreshCalendar, computeRealCurrentWeek, toLocalDateKey } from '../data/health';
 import { checkWarrantyForEmail } from '../lib/warrantyService';
-import { dispatchApplePush, requestBrowserNotificationPermission } from '../lib/apnsService';
+import { dispatchApplePush, requestBrowserNotificationPermission, schedulePlannedPush, cancelPlannedPush } from '../lib/apnsService';
 import { Language, TranslationKey, getTranslation, detectDefaultLanguage } from '../lib/i18n';
 import { qringBle, BleRingData } from '../lib/qringBleService';
 import { buildSleepSummary } from '../lib/sleepAlgorithm';
@@ -1061,7 +1061,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   updated.sleep.endMin <= 1230 &&
                   updated.sleep.endMin > updated.sleep.startMin;
 
-                if (hasFutureEnd || hasPhantomNocturnalSleep || hasDaytimeRingOffSleep) {
+                let hasRingOffOrChargingSleep = false;
+                let chargingWindows: Array<{ start: number; end: number }> = [];
+                try {
+                  const rawWin = localStorage.getItem('aurel_charging_windows');
+                  if (rawWin) chargingWindows = JSON.parse(rawWin) as Array<{ start: number; end: number }>;
+                } catch (_) {}
+
+                const dayStartMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                if (chargingWindows.length > 0) {
+                  const clearChargingSlots = (arr?: number[]) => {
+                    if (!Array.isArray(arr) || arr.length !== 48) return arr;
+                    return arr.map((v, sIdx) => {
+                      if (!v) return 0;
+                      const slotStart = dayStartMs + sIdx * 30 * 60000;
+                      const slotEnd = slotStart + 30 * 60000;
+                      const inCharge = chargingWindows.some((w) => Math.min(slotEnd, w.end) - Math.max(slotStart, w.start) >= 15 * 60000);
+                      return inCharge ? 0 : v;
+                    });
+                  };
+                  updated.hrLog = clearChargingSlots(updated.hrLog);
+                  updated.hrvLog = clearChargingSlots(updated.hrvLog);
+                  updated.spo2Log = clearChargingSlots(updated.spo2Log);
+                  updated.stressLog = clearChargingSlots(updated.stressLog);
+                  updated.tempLog = clearChargingSlots(updated.tempLog);
+                }
+
+                if (updated.sleep && (updated.sleep.score || 0) > 0 && updated.sleep.startMin !== undefined && updated.sleep.endMin !== undefined) {
+                  const sMin = updated.sleep.startMin;
+                  const eMin = updated.sleep.endMin;
+                  const normS = sMin > eMin ? sMin - 1440 : sMin;
+                  const sleepStartMs = dayStartMs + normS * 60000;
+                  const sleepEndMs = dayStartMs + eMin * 60000;
+                  const sleepSpan = Math.max(1, sleepEndMs - sleepStartMs);
+                  let chargeOverlapMs = 0;
+                  for (const w of chargingWindows) {
+                    const oStart = Math.max(sleepStartMs, w.start);
+                    const oEnd = Math.min(sleepEndMs, w.end);
+                    if (oEnd > oStart) chargeOverlapMs += oEnd - oStart;
+                  }
+                  if (chargeOverlapMs / sleepSpan >= 0.4) {
+                    hasRingOffOrChargingSleep = true;
+                  } else if (Array.isArray(updated.hrLog) && updated.hrLog.length === 48) {
+                    const checkStart = Math.max(0, normS);
+                    const checkEnd = Math.min(1439, eMin);
+                    if (checkEnd > checkStart) {
+                      const firstSlot = Math.max(0, Math.floor(checkStart / 30));
+                      const lastSlot = Math.min(47, Math.floor((checkEnd - 1) / 30));
+                      if (lastSlot >= firstSlot) {
+                        const totalSlots = lastSlot - firstSlot + 1;
+                        let validHrCount = 0;
+                        for (let s = firstSlot; s <= lastSlot; s++) {
+                          if ((updated.hrLog[s] || 0) >= 40 && (updated.hrLog[s] || 0) <= 200) validHrCount++;
+                        }
+                        if ((totalSlots >= 2 && validHrCount === 0) || (totalSlots >= 6 && validHrCount / totalSlots < 0.25)) {
+                          hasRingOffOrChargingSleep = true;
+                        }
+                      }
+                    }
+                  }
+                }
+
+                if (hasFutureEnd || hasPhantomNocturnalSleep || hasDaytimeRingOffSleep || hasRingOffOrChargingSleep) {
                   updated.sleep = { score: 0, deepMin: 0, remMin: 0, lightMin: 0, awakeMin: 0 };
                   if (updated.pillars) {
                     updated.pillars = { ...updated.pillars, sleep: 0 };
@@ -1287,6 +1348,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const isEn = language === 'en';
     try {
+      // Mémoriser les plages de charge sur dock pour bloquer tout faux sommeil ou reflet optique
+      if (ring.isCharging) {
+        const nowMs = Date.now();
+        const cutoffMs = nowMs - 48 * 3600 * 1000;
+        let windows: Array<{ start: number; end: number }> = [];
+        try {
+          const rawWin = localStorage.getItem('aurel_charging_windows');
+          if (rawWin) windows = (JSON.parse(rawWin) as Array<{ start: number; end: number }>).filter((w) => w.end >= cutoffMs);
+        } catch (_) {}
+        const last = windows[windows.length - 1];
+        if (last && nowMs - last.end <= 90 * 60 * 1000) {
+          last.end = nowMs;
+        } else {
+          windows.push({ start: nowMs - 5 * 60 * 1000, end: nowMs });
+        }
+        localStorage.setItem('aurel_charging_windows', JSON.stringify(windows.slice(-20)));
+      }
+
       // Hysteresis reset
       if (pct >= 25) localStorage.removeItem('vyta_notif_low_batt_sent');
       if (pct <= 95) localStorage.removeItem('vyta_notif_full_batt_sent');
@@ -1294,6 +1373,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Alerte batterie faible (<= 20%, hors charge)
       if (pct <= 20 && !ring.isCharging && localStorage.getItem('vyta_notif_low_batt_sent') !== '1') {
         localStorage.setItem('vyta_notif_low_batt_sent', '1');
+        cancelPlannedPush('aurel-battery-low-est');
         dispatchApplePush(
           isEn ? `Low Battery · ${pct}%` : `Batterie faible · ${pct}%`,
           isEn
@@ -1310,6 +1390,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         localStorage.getItem('vyta_notif_full_batt_sent') !== '1'
       ) {
         localStorage.setItem('vyta_notif_full_batt_sent', '1');
+        cancelPlannedPush('aurel-battery-full-est');
         dispatchApplePush(
           isEn ? 'Battery Charged · 100%' : 'Batterie chargée à 100%',
           isEn
@@ -1318,8 +1399,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           'battery'
         );
       }
+
+      // Notifications locales planifiées (fonctionnent même si iOS ferme l'app entre-temps)
+      if (ring.isCharging && pct < 100) {
+        const estSeconds = Math.min(5400, Math.max(180, (100 - pct) * 55));
+        schedulePlannedPush(
+          'aurel-battery-full-est',
+          isEn ? 'Charge Nearly Complete · ~100%' : 'Batterie bientôt chargée à 100 %',
+          isEn
+            ? 'Your Aurel Ring One should now be fully charged and ready to wear.'
+            : 'Votre Aurel Ring One devrait être rechargée à 100 % et prête à être portée.',
+          estSeconds,
+          'battery'
+        );
+      } else {
+        cancelPlannedPush('aurel-battery-full-est');
+      }
+
+      if (!ring.isCharging && pct > 20 && pct <= 35) {
+        schedulePlannedPush(
+          'aurel-battery-low-est',
+          isEn ? 'Low Battery Soon · < 20%' : 'Batterie bientôt faible · < 20 %',
+          isEn
+            ? 'Your Aurel Ring One was low at last sync. Consider placing it on its dock.'
+            : 'Votre Aurel Ring One approche les 20 %. Pensez à la recharger prochainement.',
+          6 * 3600,
+          'battery'
+        );
+      } else {
+        cancelPlannedPush('aurel-battery-low-est');
+      }
     } catch (_) {}
   }, [isPaired, ring.isConnected, ring.batteryRing, ring.isCharging, language]);
+
+  // Annuler les alertes batterie planifiées si l'utilisateur désactive la catégorie
+  useEffect(() => {
+    const onSettingsChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ batteryEnabled?: boolean }>).detail;
+      if (detail && detail.batteryEnabled === false) {
+        cancelPlannedPush(['aurel-battery-full-est', 'aurel-battery-low-est']);
+      }
+    };
+    window.addEventListener('aurel:notif-settings-changed', onSettingsChanged);
+    return () => window.removeEventListener('aurel:notif-settings-changed', onSettingsChanged);
+  }, []);
 
   // Moteur d'alertes d'anomalie biométrique (température/VRC, SpO2 bas, FC inhabituelle)
   useEffect(() => {

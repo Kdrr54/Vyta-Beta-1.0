@@ -215,19 +215,26 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
                 }
                 return
             }
-            if action == "schedule" {
+            if action == "schedule" || action == "schedulePlanned" {
                 let title = (dict["title"] as? String) ?? "Aurel Ring"
                 let body = (dict["body"] as? String) ?? ""
                 let category = (dict["category"] as? String) ?? "general"
+                let customId = dict["identifier"] as? String
+                let rawDelay = (dict["delaySeconds"] as? NSNumber)?.doubleValue ?? 0.25
+                let delaySeconds = max(0.25, rawDelay)
+                let requestId = (customId?.isEmpty == false) ? customId! : "aurel-\(category)-\(UUID().uuidString)"
                 center.getNotificationSettings { settings in
                     let triggerDispatch = {
+                        if customId?.isEmpty == false {
+                            center.removePendingNotificationRequests(withIdentifiers: [requestId])
+                        }
                         let content = UNMutableNotificationContent()
                         content.title = title
                         content.body = body
                         content.sound = .default
                         content.threadIdentifier = "aurel-\(category)"
-                        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 0.25, repeats: false)
-                        let req = UNNotificationRequest(identifier: "aurel-\(category)-\(UUID().uuidString)", content: content, trigger: trigger)
+                        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delaySeconds, repeats: false)
+                        let req = UNNotificationRequest(identifier: requestId, content: content, trigger: trigger)
                         center.add(req, withCompletionHandler: nil)
                     }
                     if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
@@ -237,6 +244,15 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
                             if granted { triggerDispatch() }
                         }
                     }
+                }
+            }
+            if action == "cancelPlanned" {
+                if let ids = dict["identifiers"] as? [String], !ids.isEmpty {
+                    center.removePendingNotificationRequests(withIdentifiers: ids)
+                    center.removeDeliveredNotifications(withIdentifiers: ids)
+                } else if let identifier = dict["identifier"] as? String, !identifier.isEmpty {
+                    center.removePendingNotificationRequests(withIdentifiers: [identifier])
+                    center.removeDeliveredNotifications(withIdentifiers: [identifier])
                 }
             }
             return
