@@ -168,9 +168,11 @@ export const CycleScreen: React.FC = () => {
     });
   };
 
+  const dialTapStartRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (!isConfigured) {
-      setShowConfigModal(true);
+      dialTapStartRef.current = { x: e.clientX, y: e.clientY, moved: false };
       return;
     }
     try {
@@ -181,11 +183,34 @@ export const CycleScreen: React.FC = () => {
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDragging || !isConfigured) return;
+    if (!isConfigured) {
+      if (dialTapStartRef.current) {
+        const dist = Math.hypot(e.clientX - dialTapStartRef.current.x, e.clientY - dialTapStartRef.current.y);
+        if (dist > 8) dialTapStartRef.current.moved = true;
+      }
+      return;
+    }
+    if (!isDragging) return;
     updateDayFromPointer(e.clientX, e.clientY);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isConfigured) {
+      const start = dialTapStartRef.current;
+      dialTapStartRef.current = null;
+      if (start && !start.moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 8) {
+        setShowConfigModal(true);
+      }
+      return;
+    }
+    setIsDragging(false);
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch (err) {}
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent) => {
+    dialTapStartRef.current = null;
     setIsDragging(false);
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
@@ -645,7 +670,7 @@ export const CycleScreen: React.FC = () => {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         style={{
           position: 'relative',
           width: '280px',
@@ -654,7 +679,7 @@ export const CycleScreen: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          touchAction: 'none',
+          touchAction: isConfigured ? 'none' : 'pan-y',
           userSelect: 'none',
           WebkitUserSelect: 'none',
           cursor: isConfigured ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
@@ -1847,7 +1872,7 @@ export const CycleScreen: React.FC = () => {
                 background: 'rgba(255, 255, 255, 0.025)',
                 border: '1px solid rgba(255, 255, 255, 0.06)',
                 cursor: isDraggingChart ? 'grabbing' : 'ew-resize',
-                touchAction: 'none',
+                touchAction: 'pan-y',
                 userSelect: 'none',
                 WebkitUserSelect: 'none',
               }}
