@@ -30,13 +30,32 @@ struct AurelWidgetSnapshot: Codable {
         updatedAt: 0
     )
 
-    static func load() -> AurelWidgetSnapshot {
+    static func load(for referenceDate: Date = Date()) -> AurelWidgetSnapshot {
         guard
             let defaults = UserDefaults(suiteName: "group.lt.manodrabuziai.fr.ZCU3WN2ZW4"),
             let data = defaults.data(forKey: "aurel_widget_snapshot"),
             let decoded = try? JSONDecoder().decode(AurelWidgetSnapshot.self, from: data)
         else {
             return .empty
+        }
+        if decoded.updatedAt > 0 {
+            let snapDate = Date(timeIntervalSince1970: decoded.updatedAt)
+            if !Calendar.current.isDate(snapDate, inSameDayAs: referenceDate) {
+                return AurelWidgetSnapshot(
+                    score: 0,
+                    bodyEnergy: 0,
+                    batteryRing: decoded.batteryRing,
+                    sleepScore: 0,
+                    sleepDurationMin: 0,
+                    sleepStartStr: "--:--",
+                    sleepEndStr: "--:--",
+                    bpm: 0,
+                    hrv: 0,
+                    spo2: 0,
+                    steps: 0,
+                    updatedAt: decoded.updatedAt
+                )
+            }
         }
         return decoded
     }
@@ -89,9 +108,17 @@ struct AurelTimelineProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<AurelEntry>) -> Void) {
-        let entry = AurelEntry(date: Date(), snapshot: AurelWidgetSnapshot.load())
-        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
-        completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
+        let now = Date()
+        let currentEntry = AurelEntry(date: now, snapshot: AurelWidgetSnapshot.load(for: now))
+        var entries: [AurelEntry] = [currentEntry]
+        if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) {
+            let nextMidnight = Calendar.current.startOfDay(for: tomorrow)
+            if nextMidnight > now {
+                entries.append(AurelEntry(date: nextMidnight, snapshot: AurelWidgetSnapshot.load(for: nextMidnight)))
+            }
+        }
+        let nextRefresh = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now.addingTimeInterval(900)
+        completion(Timeline(entries: entries, policy: .after(nextRefresh)))
     }
 }
 

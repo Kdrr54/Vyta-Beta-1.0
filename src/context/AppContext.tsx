@@ -585,6 +585,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             log[currentSlot] = data.hrv!;
             cur.hrvLog = log;
           }
+          // Dérivation physiologique du Stress sur chaque créneau réel VRC+FC (évite un 2e allumage LED vert redondant)
+          if (Array.isArray(cur.hrvLog) && cur.hrvLog.length === 48) {
+            const sLog = Array.isArray(cur.stressLog) && cur.stressLog.length === 48 ? [...cur.stressLog] : new Array(48).fill(0);
+            const hLog = Array.isArray(cur.hrLog) && cur.hrLog.length === 48 ? cur.hrLog : null;
+            cur.hrvLog.forEach((hVal, sIdx) => {
+              if (hVal >= 5 && hVal < 250 && (!sLog[sIdx] || sLog[sIdx] === 0)) {
+                const slotBpm = (hLog && hLog[sIdx] >= 40 && hLog[sIdx] <= 200) ? hLog[sIdx] : (cur.bpm || cur.restingBpm || 68);
+                sLog[sIdx] = Math.max(12, Math.min(92, Math.round(78 - (hVal - 25) * 0.75 + (slotBpm - 65) * 0.35)));
+              }
+            });
+            const validS = sLog.filter((v) => v > 0 && v <= 100);
+            if (validS.length > 0) {
+              const latestS = validS[validS.length - 1];
+              cur.stressLog = sLog;
+              cur.stress = latestS;
+              cur.stressAvg = Math.round(validS.reduce((a, b) => a + b, 0) / validS.length);
+              cur.stressMin = Math.min(...validS);
+              cur.stressMax = Math.max(...validS);
+              cur.stressLevel = latestS < 30 ? 'Bas' : latestS < 60 ? 'Normal' : 'Stress';
+            }
+          }
           if (cur.pillars) {
             const recScore = Math.min(100, Math.max(20, Math.round(50 + (data.hrv! - 30) * 0.9)));
             cur.pillars = { ...cur.pillars, recovery: recScore };

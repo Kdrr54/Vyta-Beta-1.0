@@ -306,7 +306,7 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 12 &&
+            parsed?.cfgVer === 13 &&
             typeof parsed?.minutes === 'number' &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
           ) {
@@ -1850,11 +1850,11 @@ class QRingBleService {
     await this.writeBytes(this.makePacket(0x38, [0x02, enabledByte, hrvMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 4. Stress (0x36) — 1h cadence
-    await this.writeBytes(this.makePacket(0x36, [0x02, enabledByte, stressTempMinsByte]));
+    // 4. Stress (0x36) — disable duplicate green LED timer (Stress is derived from real HRV+HR on each 30m/1h slot)
+    await this.writeBytes(this.makePacket(0x36, [0x02, 0x02, 0x00]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 5. Temperature (0x3A) — NTC thermistor (1h cadence)
+    // 5. Temperature (0x3A) — NTC thermistor (0 LEDs, follows 30m/1h mode)
     await this.writeBytes(this.makePacket(0x3A, [0x02, enabledByte, stressTempMinsByte]));
     await new Promise((r) => setTimeout(r, 140));
 
@@ -1865,7 +1865,7 @@ class QRingBleService {
           localStorage.setItem(
             'vyta_hw_programmed_interval',
             JSON.stringify({
-              cfgVer: 12,
+              cfgVer: 13,
               deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
               minutes: mins,
               needsAlign: this.needsBoundaryAlign,
@@ -3913,66 +3913,47 @@ class QRingBleService {
         if (packetNr === 0) {
           this.stressLogSlots = new Array(48).fill(0);
           this.stressTotalPackets = len >= 3 ? dataView.getUint8(2) : 0;
-          this.stressPeriodMinutes = len >= 4 ? dataView.getUint8(3) : 60;
+          this.stressPeriodMinutes = len >= 4 && dataView.getUint8(3) > 0 ? dataView.getUint8(3) : 30;
           return;
         }
         if (packetNr >= 1 && packetNr <= 4) {
-          const isHourly = (this.stressTotalPackets > 0 && this.stressTotalPackets <= 3) || this.stressPeriodMinutes >= 60;
-          const startByte = 2;
-          if (isHourly) {
-            const baseHour = (packetNr - 1) * 12;
-            const curHour = new Date().getHours();
-            const dk = this.getTodayDateKey();
-            for (let i = startByte; i < Math.min(len, 14); i++) {
-              const val = dataView.getUint8(i);
-              const hour = baseHour + (i - startByte);
-              if (val > 0 && val <= 100 && hour >= 0 && hour < 24) {
-                this.stressLogSlots[hour * 2] = val;
-                if (hour <= curHour) {
-                  const tm = this.formatMinutesHHMM(hour * 60);
-                  this.upsertMeasureEvents([{
-                    id: `${dk}|stress|${tm}`,
-                    dateKey: dk,
-                    time: tm,
-                    minutesOfDay: hour * 60,
-                    kind: 'stress',
-                    label: 'Stress',
-                    value: `${val}`,
-                    led: 'green',
-                    source: 'auto',
-                  }]);
-                }
+          // Gadgetbridge Colmi/QCBand 48-slot layout:
+          // pkt 1: byte[2]=dayOffset, bytes[3..14]=12 slots (0..11, 00:00..05:30)
+          // pkt 2: bytes[2..14]=13 slots (12..24, 06:00..12:00)
+          // pkt 3: bytes[2..14]=13 slots (25..37, 12:30..18:30 -> includes 18:00 = slot 36!)
+          // pkt 4: bytes[2..11]=10 slots (38..47, 19:00..23:30)
+          const startByte = packetNr === 1 ? 3 : 2;
+          const baseSlot = packetNr > 1 ? 12 + (packetNr - 2) * 13 : 0;
+          const daysAgo = this.requestedStressDayOffset;
+          const now = new Date();
+          const curHalf = daysAgo === 0
+            ? Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)))
+            : 47;
+          const dk = this.getTodayDateKey(new Date(now.getTime() - daysAgo * 86400 * 1000));
+          for (let i = startByte; i < Math.min(len - 1, 15); i++) {
+            const val = dataView.getUint8(i);
+            const slotIdx = baseSlot + (i - startByte);
+            if (val > 0 && val <= 100 && slotIdx >= 0 && slotIdx < 48) {
+              if (slotIdx <= curHalf) {
+                const tm = this.formatMinutesHHMM(slotIdx * 30);
+                this.upsertMeasureEvents([{
+                  id: `${dk}|stress|${tm}`,
+                  dateKey: dk,
+                  time: tm,
+                  minutesOfDay: slotIdx * 30,
+                  kind: 'stress',
+                  label: 'Stress',
+                  value: `${val}`,
+                  led: 'green',
+                  source: 'auto',
+                }]);
               }
-            }
-          } else {
-            const baseSlot = (packetNr - 1) * 12;
-            const curHalf = Math.min(47, Math.max(0, Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 30)));
-            const dk = this.getTodayDateKey();
-            for (let i = startByte; i < Math.min(len, 14); i++) {
-              const val = dataView.getUint8(i);
-              const slotIdx = baseSlot + (i - startByte);
-              if (val > 0 && val <= 100 && slotIdx >= 0 && slotIdx < 48) {
-                if (slotIdx <= curHalf) {
-                  const tm = this.formatMinutesHHMM(slotIdx * 30);
-                  this.upsertMeasureEvents([{
-                    id: `${dk}|stress|${tm}`,
-                    dateKey: dk,
-                    time: tm,
-                    minutesOfDay: slotIdx * 30,
-                    kind: 'stress',
-                    label: 'Stress',
-                    value: `${val}`,
-                    led: 'green',
-                    source: 'auto',
-                  }]);
-                }
-                // Enregistrer la vraie mesure Stress même si le créneau matériel tombe à :30
-                this.stressLogSlots[slotIdx] = val;
-              }
+              this.stressLogSlots[slotIdx] = val;
             }
           }
           if (this.stressDebounceTimer) clearTimeout(this.stressDebounceTimer);
-          if (packetNr >= (isHourly ? 2 : 4)) {
+          const expectedPkts = this.stressTotalPackets >= 1 && this.stressTotalPackets <= 4 ? this.stressTotalPackets : 4;
+          if (packetNr >= expectedPkts) {
             this.finalizeStressLog();
           } else {
             this.stressDebounceTimer = setTimeout(() => this.finalizeStressLog(), 300);
@@ -3993,66 +3974,47 @@ class QRingBleService {
         if (packetNr === 0) {
           this.hrvLogSlots = new Array(48).fill(0);
           this.hrvTotalPackets = len >= 3 ? dataView.getUint8(2) : 0;
-          this.hrvPeriodMinutes = len >= 4 ? dataView.getUint8(3) : 60;
+          this.hrvPeriodMinutes = len >= 4 && dataView.getUint8(3) > 0 ? dataView.getUint8(3) : 30;
           return;
         }
         if (packetNr >= 1 && packetNr <= 4) {
-          const isHourly = (this.hrvTotalPackets > 0 && this.hrvTotalPackets <= 3) || this.hrvPeriodMinutes >= 60;
-          const startByte = 2;
-          if (isHourly) {
-            const baseHour = (packetNr - 1) * 12;
-            const curHour = new Date().getHours();
-            const dk = this.getTodayDateKey();
-            for (let i = startByte; i < Math.min(len, 14); i++) {
-              const val = dataView.getUint8(i);
-              const hour = baseHour + (i - startByte);
-              if (val >= 5 && val < 250 && hour >= 0 && hour < 24) {
-                this.hrvLogSlots[hour * 2] = val;
-                if (hour <= curHour) {
-                  const tm = this.formatMinutesHHMM(hour * 60);
-                  this.upsertMeasureEvents([{
-                    id: `${dk}|hrv|${tm}`,
-                    dateKey: dk,
-                    time: tm,
-                    minutesOfDay: hour * 60,
-                    kind: 'hrv',
-                    label: 'VRC',
-                    value: `${val} ms`,
-                    led: 'green',
-                    source: 'auto',
-                  }]);
-                }
+          // Gadgetbridge Colmi/QCBand 48-slot layout:
+          // pkt 1: byte[2]=dayOffset, bytes[3..14]=12 slots (0..11, 00:00..05:30)
+          // pkt 2: bytes[2..14]=13 slots (12..24, 06:00..12:00)
+          // pkt 3: bytes[2..14]=13 slots (25..37, 12:30..18:30 -> includes 18:00 = slot 36!)
+          // pkt 4: bytes[2..11]=10 slots (38..47, 19:00..23:30)
+          const startByte = packetNr === 1 ? 3 : 2;
+          const baseSlot = packetNr > 1 ? 12 + (packetNr - 2) * 13 : 0;
+          const daysAgo = this.requestedHrvDayOffset;
+          const now = new Date();
+          const curHalf = daysAgo === 0
+            ? Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)))
+            : 47;
+          const dk = this.getTodayDateKey(new Date(now.getTime() - daysAgo * 86400 * 1000));
+          for (let i = startByte; i < Math.min(len - 1, 15); i++) {
+            const val = dataView.getUint8(i);
+            const slotIdx = baseSlot + (i - startByte);
+            if (val >= 5 && val < 250 && slotIdx >= 0 && slotIdx < 48) {
+              if (slotIdx <= curHalf) {
+                const tm = this.formatMinutesHHMM(slotIdx * 30);
+                this.upsertMeasureEvents([{
+                  id: `${dk}|hrv|${tm}`,
+                  dateKey: dk,
+                  time: tm,
+                  minutesOfDay: slotIdx * 30,
+                  kind: 'hrv',
+                  label: 'VRC',
+                  value: `${val} ms`,
+                  led: 'green',
+                  source: 'auto',
+                }]);
               }
-            }
-          } else {
-            const baseSlot = (packetNr - 1) * 12;
-            const curHalf = Math.min(47, Math.max(0, Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 30)));
-            const dk = this.getTodayDateKey();
-            for (let i = startByte; i < Math.min(len, 14); i++) {
-              const val = dataView.getUint8(i);
-              const slotIdx = baseSlot + (i - startByte);
-              if (val >= 5 && val < 250 && slotIdx >= 0 && slotIdx < 48) {
-                if (slotIdx <= curHalf) {
-                  const tm = this.formatMinutesHHMM(slotIdx * 30);
-                  this.upsertMeasureEvents([{
-                    id: `${dk}|hrv|${tm}`,
-                    dateKey: dk,
-                    time: tm,
-                    minutesOfDay: slotIdx * 30,
-                    kind: 'hrv',
-                    label: 'VRC',
-                    value: `${val} ms`,
-                    led: 'green',
-                    source: 'auto',
-                  }]);
-                }
-                // Enregistrer la vraie mesure VRC même si le créneau matériel tombe à :30
-                this.hrvLogSlots[slotIdx] = val;
-              }
+              this.hrvLogSlots[slotIdx] = val;
             }
           }
           if (this.hrvDebounceTimer) clearTimeout(this.hrvDebounceTimer);
-          if (packetNr >= (isHourly ? 2 : 4)) {
+          const expectedPkts = this.hrvTotalPackets >= 1 && this.hrvTotalPackets <= 4 ? this.hrvTotalPackets : 4;
+          if (packetNr >= expectedPkts) {
             this.finalizeHrvLog();
           } else {
             this.hrvDebounceTimer = setTimeout(() => this.finalizeHrvLog(), 300);
