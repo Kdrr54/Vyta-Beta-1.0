@@ -1120,11 +1120,119 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
 
   const validPoints = dataset.filter(isValidPoint);
   const validValues = validPoints.map((d) => d.value);
-  const minVal = validValues.length > 0 ? Math.min(detail.minVal, ...validValues) : detail.minVal;
-  const maxVal = validValues.length > 0 ? Math.max(detail.maxVal, ...validValues) : detail.maxVal;
+  const avgVal = validValues.length > 0 ? validValues.reduce((sum, v) => sum + v, 0) / validValues.length : 0;
+
+  // Plage normale personnelle (style Apple Watch Vitals / Bevel) calculée sur l'historique 7j + jour courant
+  const { bandPoints, bandMinVal, bandMaxVal } = (() => {
+    if (validValues.length === 0) {
+      return { bandPoints: [] as Array<{ idx: number; low: number; high: number }>, bandMinVal: detail.minVal, bandMaxVal: detail.maxVal };
+    }
+    const getDayLogArr = (d: any): number[] | undefined => {
+      if (!d) return undefined;
+      if (metricId === 'hrv') return d.hrvLog;
+      if (metricId === 'bpm') return d.hrLog;
+      if (metricId === 'spo2') return d.spo2Log;
+      if (metricId === 'temp') return d.tempLog;
+      if (metricId === 'stress') return d.stressLog;
+      return undefined;
+    };
+    const weekAll: number[] = [];
+    (weekData || []).forEach((d) => {
+      const arr = getDayLogArr(d);
+      if (Array.isArray(arr)) {
+        arr.forEach((v) => {
+          if (isValidPoint(v)) weekAll.push(v);
+        });
+      }
+    });
+    const refPool = weekAll.length >= 4 ? weekAll : validValues;
+    const baseMean = refPool.reduce((s, v) => s + v, 0) / refPool.length;
+    const variance = refPool.reduce((s, v) => s + (v - baseMean) * (v - baseMean), 0) / refPool.length;
+    const rawStd = Math.sqrt(variance);
+
+    const defaultSpan =
+      metricId === 'hrv' ? 14 :
+      metricId === 'bpm' ? 9 :
+      metricId === 'spo2' ? 1.5 :
+      metricId === 'temp' ? 0.32 :
+      metricId === 'stress' ? 13 : 1.2;
+    const minSpan = defaultSpan * 0.65;
+    const maxSpan = defaultSpan * 1.45;
+    const baseSpan = Math.max(minSpan, Math.min(maxSpan, rawStd > 0 ? rawStd * 1.15 : defaultSpan));
+
+    const floorClamp =
+      metricId === 'spo2' ? 90 :
+      metricId === 'hrv' ? 16 :
+      metricId === 'bpm' ? 42 :
+      metricId === 'temp' ? 35.2 :
+      metricId === 'stress' ? 10 : 10;
+    const ceilClamp =
+      metricId === 'spo2' ? 100 :
+      metricId === 'hrv' ? 145 :
+      metricId === 'bpm' ? 165 :
+      metricId === 'temp' ? 38.2 :
+      metricId === 'stress' ? 92 : 22;
+
+    const endIdx =
+      modalDay === TODAY_INDEX && (!isSleepPage || curveMode === '24h')
+        ? Math.max(1, lastMeasuredIdx)
+        : dataset.length - 1;
+
+    const rawCenters: number[] = [];
+    const rawSpans: number[] = [];
+    for (let i = 0; i <= endIdx; i++) {
+      const slotSamples: number[] = [];
+      (weekData || []).forEach((d) => {
+        const arr = getDayLogArr(d);
+        if (!Array.isArray(arr) || arr.length !== 48) return;
+        if (dataset.length === 24) {
+          const a = arr[i * 2];
+          const b = arr[i * 2 + 1];
+          const pick = isValidPoint(a) ? a : isValidPoint(b) ? b : 0;
+          if (isValidPoint(pick)) slotSamples.push(pick);
+        } else if (dataset.length === 48) {
+          const pick = arr[i];
+          if (isValidPoint(pick)) slotSamples.push(pick);
+        }
+      });
+      if (isValidPoint(dataset[i])) slotSamples.push(dataset[i].value);
+      const slotAvg = slotSamples.length > 0
+        ? slotSamples.reduce((s, v) => s + v, 0) / slotSamples.length
+        : baseMean;
+      // Légère modulation naturelle style Apple Watch pour éviter un rectangle rigide
+      const wave = Math.sin(i * 0.65) * (baseSpan * 0.14) + Math.cos(i * 1.15) * (baseSpan * 0.08);
+      rawCenters.push(baseMean * 0.62 + slotAvg * 0.38 + wave);
+      const localSpread = slotSamples.length >= 2
+        ? Math.max(minSpan * 0.85, Math.min(maxSpan, (Math.max(...slotSamples) - Math.min(...slotSamples)) * 0.55 + baseSpan * 0.55))
+        : baseSpan * (0.92 + 0.12 * Math.sin(i * 0.9 + 1.1));
+      rawSpans.push(localSpread);
+    }
+
+    const pts: Array<{ idx: number; low: number; high: number }> = [];
+    let bMin = Infinity;
+    let bMax = -Infinity;
+    for (let i = 0; i <= endIdx; i++) {
+      const i0 = Math.max(0, i - 1);
+      const i2 = Math.min(endIdx, i + 1);
+      const smoothC = (rawCenters[i0] + rawCenters[i] * 2 + rawCenters[i2]) / 4;
+      const smoothS = (rawSpans[i0] + rawSpans[i] * 2 + rawSpans[i2]) / 4;
+      const low = Math.max(floorClamp, Math.min(ceilClamp, smoothC - smoothS));
+      const high = Math.max(low + defaultSpan * 0.35, Math.min(ceilClamp, smoothC + smoothS));
+      if (low < bMin) bMin = low;
+      if (high > bMax) bMax = high;
+      pts.push({ idx: i, low, high });
+    }
+    return {
+      bandPoints: pts,
+      bandMinVal: Number.isFinite(bMin) ? bMin : detail.minVal,
+      bandMaxVal: Number.isFinite(bMax) ? bMax : detail.maxVal,
+    };
+  })();
+
+  const minVal = validValues.length > 0 ? Math.min(detail.minVal, bandMinVal, ...validValues) : detail.minVal;
+  const maxVal = validValues.length > 0 ? Math.max(detail.maxVal, bandMaxVal, ...validValues) : detail.maxVal;
   const range = maxVal - minVal || 1;
   const midVal = (minVal + maxVal) / 2;
-  const avgVal = validValues.length > 0 ? validValues.reduce((sum, v) => sum + v, 0) / validValues.length : 0;
 
   const getX = (i: number) => {
     if (dataset.length <= 1) return paddingLeft;
@@ -1962,10 +2070,14 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
           >
             <svg
               width="100%"
-              height={chartHeight}
               viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-              preserveAspectRatio="none"
-              style={{ overflow: 'visible' }}
+              style={{
+                width: '100%',
+                height: 'auto',
+                aspectRatio: `${chartWidth} / ${chartHeight}`,
+                overflow: 'visible',
+                display: 'block',
+              }}
             >
               <defs>
                 <linearGradient id={`areaGrad-${detail.id}`} x1="0" y1="0" x2="0" y2="1">
@@ -2033,18 +2145,6 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
                 </g>
               ))}
 
-              {/* Trait Moyen (Average Reference Line) */}
-              <line
-                x1={paddingLeft}
-                y1={avgY}
-                x2={chartWidth - paddingRight}
-                y2={avgY}
-                stroke={theme.primary}
-                strokeDasharray="4 3"
-                strokeWidth="1"
-                opacity="0.5"
-              />
-
               {/* Shaded nocturnal sleep window for respiratory rate */}
               {metricId === 'resp' && !isZeroState && (
                 <g>
@@ -2105,66 +2205,103 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
                 </g>
               ) : (
                 <>
+                  {/* Bande ombrée de plage normale personnelle (style Apple Watch Vitals) */}
+                  {bandPoints.length >= 2 && (() => {
+                    const upperPts = bandPoints.map((b) => ({ x: getX(b.idx), y: getY(b.high) }));
+                    const lowerPts = [...bandPoints].reverse().map((b) => ({ x: getX(b.idx), y: getY(b.low) }));
+                    const upperD = getSmoothPath(upperPts);
+                    const lowerFirst = lowerPts[0];
+                    const lowerSmooth = getSmoothPath(lowerPts).replace(/^M [^LQC]+/, `L ${lowerFirst.x.toFixed(1)} ${lowerFirst.y.toFixed(1)}`);
+                    const bandD = `${upperD} ${lowerSmooth} Z`;
+                    return (
+                      <path
+                        d={bandD}
+                        fill={theme.primary}
+                        fillOpacity="0.21"
+                        stroke={theme.primary}
+                        strokeOpacity="0.14"
+                        strokeWidth="0.7"
+                      />
+                    );
+                  })()}
+
+                  {/* Lignes segmentées reliant directement les points mesurés */}
                   {segments.map((seg, sIdx) => {
-                    if (seg.length >= 2) {
-                      const segLine = getSmoothPath(seg);
-                      const segArea = getSmoothArea(seg, bottomY);
-                      return (
-                        <g key={`seg-${sIdx}`}>
-                          {/* Area Fill for this segment */}
-                          <path d={segArea} fill={`url(#areaGrad-${detail.id})`} />
-
-                          {/* Ambient Glowing Halo Line */}
-                          <path
-                            d={segLine}
-                            fill="none"
-                            stroke={theme.primary}
-                            strokeWidth="5.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            opacity="0.32"
-                            filter={`url(#chartGlow-${detail.id})`}
-                          />
-
-                          {/* Sharp High-Intensity Core Line */}
-                          <path
-                            d={segLine}
-                            fill="none"
-                            stroke={`url(#strokeGrad-${detail.id})`}
-                            strokeWidth="2.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </g>
-                      );
-                    } else if (seg.length === 1) {
-                      return (
-                        <g key={`pt-${sIdx}`}>
-                          {/* Segment court / Point isolé mesuré */}
-                          <line
-                            x1={seg[0].x - 8}
-                            y1={seg[0].y}
-                            x2={seg[0].x + 8}
-                            y2={seg[0].y}
-                            stroke={theme.primary}
-                            strokeWidth="3.2"
-                            strokeLinecap="round"
-                            opacity="0.85"
-                            filter={`url(#chartGlow-${detail.id})`}
-                          />
-                          <circle
-                            cx={seg[0].x}
-                            cy={seg[0].y}
-                            r="3"
-                            fill="#FFFFFF"
-                            stroke={theme.primary}
-                            strokeWidth="1.5"
-                          />
-                        </g>
-                      );
-                    }
-                    return null;
+                    if (seg.length < 2) return null;
+                    const polyD = seg
+                      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                      .join(' ');
+                    return (
+                      <g key={`seg-${sIdx}`}>
+                        <path
+                          d={polyD}
+                          fill="none"
+                          stroke={theme.primary}
+                          strokeWidth="4.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          opacity="0.22"
+                          filter={`url(#chartGlow-${detail.id})`}
+                        />
+                        <path
+                          d={polyD}
+                          fill="none"
+                          stroke={theme.primary}
+                          strokeWidth="2.0"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                    );
                   })}
+
+                  {/* Petits ronds creux sur chaque mesure + point final lumineux (Apple Watch style) */}
+                  {segments.map((seg, sIdx) =>
+                    seg.map((node) => {
+                      const isLatest = node.slotIndex === lastMeasuredIdx;
+                      const dotR = dataset.length > 28 ? 2.5 : 3.0;
+                      if (isLatest) {
+                        return (
+                          <g key={`node-${sIdx}-${node.slotIndex}`}>
+                            <circle
+                              cx={node.x}
+                              cy={node.y}
+                              r="10.5"
+                              fill={theme.primary}
+                              opacity="0.32"
+                              filter={`url(#chartGlow-${detail.id})`}
+                            />
+                            <circle
+                              cx={node.x}
+                              cy={node.y}
+                              r="5.6"
+                              fill="#161C1E"
+                              stroke={theme.primary}
+                              strokeOpacity="0.4"
+                              strokeWidth="1.1"
+                            />
+                            <circle
+                              cx={node.x}
+                              cy={node.y}
+                              r="2.8"
+                              fill={theme.primary}
+                            />
+                          </g>
+                        );
+                      }
+                      return (
+                        <circle
+                          key={`node-${sIdx}-${node.slotIndex}`}
+                          cx={node.x}
+                          cy={node.y}
+                          r={dotR}
+                          fill="#0E1214"
+                          stroke={theme.primary}
+                          strokeWidth="1.65"
+                        />
+                      );
+                    })
+                  )}
                 </>
               )}
 
