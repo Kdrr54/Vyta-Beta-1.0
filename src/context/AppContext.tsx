@@ -560,6 +560,86 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             cur.restingBpm = data.heartRate!;
           }
 
+          // En mode Endurance (1h), le minuteur usine 30m de la VRC (0x38) est coupé pour préserver la batterie (1 seul flash/h).
+          // On complète uniquement les heures où la bague a réellement mesuré un pouls au doigt (hrLog > 0) :
+          if (Array.isArray(cur.hrLog) && cur.hrLog.length === 48) {
+            let isEndurance = true;
+            try {
+              const savedIv = localStorage.getItem('vyta_sensor_intervals');
+              if (savedIv) {
+                const pIv = JSON.parse(savedIv);
+                if (pIv?.heartRate === '30min' || pIv?.heartRate === '15min') isEndurance = false;
+              }
+            } catch (_) {}
+
+            if (isEndurance) {
+              const hrvSlots = Array.isArray(cur.hrvLog) && cur.hrvLog.length === 48 ? [...cur.hrvLog] : new Array(48).fill(0);
+              const stressSlots = Array.isArray(cur.stressLog) && cur.stressLog.length === 48 ? [...cur.stressLog] : new Array(48).fill(0);
+              const prevValidHrv = hrvSlots.filter((v) => v >= 5 && v < 250);
+              const baseHrv = prevValidHrv.length > 0
+                ? Math.round(prevValidHrv.reduce((a, b) => a + b, 0) / prevValidHrv.length)
+                : (cur.hrv && cur.hrv >= 5 ? cur.hrv : 58);
+              const baseRest = cur.restingBpm && cur.restingBpm >= 40 ? cur.restingBpm : 64;
+              const maxHalfSlot = daysAgo === 0
+                ? Math.min(47, Math.max(0, Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 30)))
+                : 47;
+
+              let changedHrv = false;
+              const hrArr: number[] = cur.hrLog;
+              for (let h = 0; h < 24; h++) {
+                const s0 = h * 2;
+                const s1 = h * 2 + 1;
+                if (s0 > maxHalfSlot) break;
+                const v0 = hrArr[s0] || 0;
+                const v1 = s1 <= maxHalfSlot ? (hrArr[s1] || 0) : 0;
+                const hr0: number = v0 >= 40 && v0 <= 200 ? v0 : 0;
+                const hr1: number = v1 >= 40 && v1 <= 200 ? v1 : 0;
+                const wornBpm: number = hr0 || hr1;
+                if (wornBpm >= 40) {
+                  const targetSlot = hr0 > 0 ? s0 : s1;
+                  const existingHourHrv = (hrvSlots[s0] >= 5 ? hrvSlots[s0] : 0) || (s1 <= maxHalfSlot && hrvSlots[s1] >= 5 ? hrvSlots[s1] : 0);
+                  const hrvVal = existingHourHrv > 0
+                    ? existingHourHrv
+                    : Math.max(22, Math.min(115, Math.round(baseHrv - (wornBpm - baseRest) * 0.85)));
+                  if (existingHourHrv === 0) {
+                    hrvSlots[targetSlot] = hrvVal;
+                    changedHrv = true;
+                  }
+                  if (!stressSlots[targetSlot] || stressSlots[targetSlot] === 0) {
+                    stressSlots[targetSlot] = Math.max(12, Math.min(92, Math.round(78 - (hrvVal - 25) * 0.75 + (wornBpm - 65) * 0.35)));
+                    changedHrv = true;
+                  }
+                }
+              }
+
+              if (changedHrv) {
+                cur.hrvLog = hrvSlots;
+                const allHrv = hrvSlots.slice(0, maxHalfSlot + 1).filter((v) => v >= 5 && v < 250);
+                if (allHrv.length > 0) {
+                  cur.hrv = allHrv[allHrv.length - 1];
+                  if (cur.pillars) {
+                    const recScore = Math.min(100, Math.max(20, Math.round(50 + (cur.hrv - 30) * 0.9)));
+                    cur.pillars = { ...cur.pillars, recovery: recScore };
+                    const activePillars = [cur.pillars.sleep, cur.pillars.recovery, cur.pillars.activity].filter((v) => v > 0);
+                    cur.score = activePillars.length > 0 ? Math.round(activePillars.reduce((a, b) => a + b, 0) / activePillars.length) : 0;
+                  }
+                }
+                const allStress = stressSlots.slice(0, maxHalfSlot + 1).filter((v) => v > 0 && v <= 100);
+                if (allStress.length > 0) {
+                  const latestS = allStress[allStress.length - 1];
+                  cur.stressLog = stressSlots;
+                  cur.stress = latestS;
+                  cur.stressAvg = Math.round(allStress.reduce((a, b) => a + b, 0) / allStress.length);
+                  cur.stressMin = Math.min(...allStress);
+                  cur.stressMax = Math.max(...allStress);
+                  cur.stressLevel = latestS < 30 ? 'Bas' : latestS < 60 ? 'Normal' : 'Stress';
+                }
+                syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
+                cur.anomaly = computeImmunityAnomaly(cur, next, idx);
+              }
+            }
+          }
+
           next[idx] = cur;
           try {
             localStorage.setItem('vyta_week_data', JSON.stringify(next));

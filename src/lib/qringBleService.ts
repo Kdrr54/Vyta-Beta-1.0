@@ -306,7 +306,7 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 14 &&
+            parsed?.cfgVer === 15 &&
             typeof parsed?.minutes === 'number' &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
           ) {
@@ -1831,13 +1831,15 @@ class QRingBleService {
     }
 
     const enabledByte16 = mins > 0 ? 0x01 : 0x02; // 0x16 (HR): 0x01 = enable, 0x02 = disable
-    const enabledBytePref = mins > 0 ? 0x01 : 0x00; // 0x2C/0x36/0x38/0x3A: 0x01 = enable, 0x00 = disable
+    const enabledBytePref = mins > 0 ? 0x01 : 0x00; // 0x2C/0x3A: 0x01 = enable, 0x00 = disable
+    // 0x38 (HRV) is hardcoded to 30m fixed in factory ROM: enable in Performance (<=30m), disable in Endurance (>=60m) so ring only flashes 1x/h!
+    const enabledByteHrv = mins > 0 && mins <= 30 ? 0x01 : 0x00;
     const safeMinsByte = (mins > 0 ? mins : 60) & 0xFF; // Never send 0x00 interval (causes 1-min infinite loop on firmware)
     console.log(
-      `[QRing BLE] Programming cadence: HR=${mins}m, Temp=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, VRC=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, SpO2=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, StressHW=OFF`
+      `[QRing BLE] Programming cadence: HR=${mins}m, Temp=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, VRC_HW=${enabledByteHrv ? '30m' : 'OFF(1h-derived)'}, SpO2=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, StressHW=OFF`
     );
 
-    // 1. Heart rate (0x16) — primary scheduled green LED timer
+    // 1. Heart rate (0x16) — primary scheduled green LED timer (30m in Performance, 60m in Endurance)
     const ok16 = await this.writeBytes(this.makePacket(0x16, [0x02, enabledByte16, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
@@ -1845,8 +1847,8 @@ class QRingBleService {
     await this.writeBytes(this.makePacket(0x2C, [0x02, enabledBytePref, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 3. HRV (0x38) — follows 30m/1h mode
-    await this.writeBytes(this.makePacket(0x38, [0x02, enabledBytePref, safeMinsByte]));
+    // 3. HRV (0x38) — ON in Performance (30m), OFF in Endurance (1h) to prevent 30m ROM flashes
+    await this.writeBytes(this.makePacket(0x38, [0x02, enabledByteHrv, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
     // 4. Stress (0x36) — 0x00 = disabled + safeMinsByte fallback so firmware can NEVER loop at 0m
@@ -1864,7 +1866,7 @@ class QRingBleService {
           localStorage.setItem(
             'vyta_hw_programmed_interval',
             JSON.stringify({
-              cfgVer: 14,
+              cfgVer: 15,
               deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
               minutes: mins,
               needsAlign: this.needsBoundaryAlign,
