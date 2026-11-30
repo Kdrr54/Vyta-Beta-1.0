@@ -169,13 +169,26 @@ export interface RingMeasureEvent {
   source: 'auto' | 'live';
 }
 
+export interface RingHardwareConfigStatus {
+  hrEnabled: boolean | null;
+  hrMins: number;
+  spo2Enabled: boolean | null;
+  hrvEnabled: boolean | null;
+  stressEnabled: boolean | null;
+  alignedToSlot: boolean;
+  nextSlotLabel: string | null;
+  verifiedAt: number | null;
+}
+
 type RingListener = (data: BleRingData) => void;
 type DeviceDiscoveryListener = (device: DiscoveredBleDevice) => void;
 type BleLogListener = (logs: BleLogEntry[]) => void;
 type MeasureEventListener = (events: RingMeasureEvent[]) => void;
+type HardwareConfigListener = (status: RingHardwareConfigStatus) => void;
 
 const BLE_LOG_STORAGE_KEY = 'aurel_ble_debug_logs';
 const MEASURE_EVENT_STORAGE_KEY = 'aurel_ring_measure_events';
+const HW_CONFIG_STATUS_KEY = 'aurel_ring_hw_config_status';
 
 class QRingBleService {
   // Web Bluetooth handles
@@ -259,7 +272,33 @@ class QRingBleService {
   private lastProgrammedIntervalMinutes: number | null = null;
   private needsBoundaryAlign = false;
   private boundaryAlignTimer: any = null;
+  private boundaryPreWakeTimer: any = null;
   private lastIntervalFixAt = 0;
+  private lastSecondaryFixAt = 0;
+  private hardwareConfigListeners = new Set<HardwareConfigListener>();
+  private hardwareConfigStatus: RingHardwareConfigStatus = (() => {
+    const fallback: RingHardwareConfigStatus = {
+      hrEnabled: null,
+      hrMins: 60,
+      spo2Enabled: null,
+      hrvEnabled: null,
+      stressEnabled: null,
+      alignedToSlot: false,
+      nextSlotLabel: null,
+      verifiedAt: null,
+    };
+    if (typeof window === 'undefined') return fallback;
+    try {
+      const raw = localStorage.getItem(HW_CONFIG_STATUS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return { ...fallback, ...parsed };
+        }
+      }
+    } catch (_) {}
+    return fallback;
+  })();
   private isRealTimeHrActive = false;
   private usedLiveFallbackPackets = false;
   private activeLiveDataType: number | null = null;
@@ -306,14 +345,14 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 15 &&
+            parsed?.cfgVer === 16 &&
             typeof parsed?.minutes === 'number' &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
           ) {
             this.lastProgrammedIntervalMinutes = parsed.minutes;
             this.needsBoundaryAlign = Boolean(parsed?.needsAlign);
           } else {
-            // Nettoyage unique des anciens caches pour réactiver tous les capteurs sans mode strict
+            // Nettoyage unique des anciens caches pour appliquer la config matérielle exacte Yawell v16
             localStorage.removeItem('vyta_strict_led_schedule');
             localStorage.removeItem('vyta_hw_programmed_interval');
           }
@@ -652,18 +691,18 @@ class QRingBleService {
   }
 
   /**
-   * Interroge la bague sur les intervalles actuellement enregistrés dans sa mémoire interne (0 LED)
+   * Interroge la bague sur les réglages actuellement enregistrés dans sa mémoire interne (0 LED)
    */
   public async querySensorConfigs(): Promise<void> {
-    if (!this.isConnected()) {
-      this.pushBleLog('EVT', 'Lecture config impossible : bague non connectée');
-      return;
-    }
-    this.pushBleLog('EVT', 'Lecture des réglages stockés dans la bague...');
-    for (const cmd of [0x16, 0x2C, 0x38, 0x36, 0x3A]) {
-      await this.writeBytes(this.makePacket(cmd, [0x01]));
-      await new Promise((r) => setTimeout(r, 120));
-    }
+    if (!this.isConnected()) return;
+    if (this.activeLiveDataType !== null || this.isRealTimeHrActive) return;
+    try {
+      for (const cmd of [0x16, 0x2C, 0x38, 0x36]) {
+        await this.writeBytes(this.makePacket(cmd, [0x01]));
+        await new Promise((r) => setTimeout(r, 95));
+      }
+      await this.writeBytes(this.makePacket(0x3A, [0x03, 0x01]));
+    } catch (_) {}
   }
 
   private notify(data: BleRingData) {
@@ -1535,6 +1574,11 @@ class QRingBleService {
           await this.sendTimeSync();
           if (this.lastProgrammedIntervalMinutes !== this.configuredIntervalMinutes) {
             await this.setAllSensorIntervals(this.configuredIntervalMinutes, false);
+          } else {
+            await this.querySensorConfigs();
+            if (this.needsBoundaryAlign && this.configuredIntervalMinutes > 0 && !this.boundaryAlignTimer) {
+              this.scheduleBoundaryAlignment(this.configuredIntervalMinutes);
+            }
           }
         }
       });
@@ -1800,7 +1844,37 @@ class QRingBleService {
    * - Command 0x38 (CMD_HRV): [0x02, enabledByte, intervalMin]
    * - Command 0x36 (CMD_PRESSURE / Stress): [0x02, enabledByte, intervalMin]
    */
-  public async setAllSensorIntervals(minutes?: number, force: boolean = false): Promise<boolean> {
+  public getHardwareConfigStatus(): RingHardwareConfigStatus {
+    return { ...this.hardwareConfigStatus };
+  }
+
+  public subscribeHardwareConfig(cb: HardwareConfigListener): () => void {
+    this.hardwareConfigListeners.add(cb);
+    cb(this.getHardwareConfigStatus());
+    return () => {
+      this.hardwareConfigListeners.delete(cb);
+    };
+  }
+
+  private emitHardwareConfig(): void {
+    const snap = this.getHardwareConfigStatus();
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(HW_CONFIG_STATUS_KEY, JSON.stringify(snap));
+      } catch (_) {}
+    }
+    this.hardwareConfigListeners.forEach((cb) => {
+      try {
+        cb(snap);
+      } catch (_) {}
+    });
+  }
+
+  public async setAllSensorIntervals(
+    minutes?: number,
+    force: boolean = false,
+    resetCounterToggle: boolean = false
+  ): Promise<boolean> {
     const mins = minutes ?? this.configuredIntervalMinutes;
     this.configuredIntervalMinutes = mins;
     try {
@@ -1825,48 +1899,77 @@ class QRingBleService {
     this.needsBoundaryAlign = mins > 0 && !alignedNow;
     if (this.needsBoundaryAlign && mins > 0) {
       this.scheduleBoundaryAlignment(mins);
-    } else if (this.boundaryAlignTimer) {
-      clearTimeout(this.boundaryAlignTimer);
-      this.boundaryAlignTimer = null;
+    } else {
+      if (this.boundaryAlignTimer) {
+        clearTimeout(this.boundaryAlignTimer);
+        this.boundaryAlignTimer = null;
+      }
+      if (this.boundaryPreWakeTimer) {
+        clearTimeout(this.boundaryPreWakeTimer);
+        this.boundaryPreWakeTimer = null;
+      }
+      this.hardwareConfigStatus.alignedToSlot = mins > 0;
+      this.hardwareConfigStatus.nextSlotLabel = null;
+      this.emitHardwareConfig();
     }
 
-    const enabledByte16 = mins > 0 ? 0x01 : 0x02; // 0x16 (HR): 0x01 = enable, 0x02 = disable
-    const enabledBytePref = mins > 0 ? 0x01 : 0x00; // 0x2C/0x3A: 0x01 = enable, 0x00 = disable
-    // 0x38 (HRV) is hardcoded to 30m fixed in factory ROM: enable in Performance (<=30m), disable in Endurance (>=60m) so ring only flashes 1x/h!
-    const enabledByteHrv = mins > 0 && mins <= 30 ? 0x01 : 0x00;
-    const safeMinsByte = (mins > 0 ? mins : 60) & 0xFF; // Never send 0x00 interval (causes 1-min infinite loop on firmware)
+    const isActive = mins > 0;
+    const isPerformance = mins > 0 && mins <= 30;
+    const enabledByte16 = isActive ? 0x01 : 0x02; // 0x16 (HR): 0x01 = enable, 0x02 = disable
+    // Upstream YawellRingDeviceSupport: 0x2C (SpO2), 0x38 (HRV), 0x36 (Stress) are strict 3-byte booleans [cmd, 0x02, 0x01|0x00] hardcoded to ~30m in ROM!
+    // Enable 0x2C + 0x38 in Performance (30m); strictly disable 0x2C + 0x38 in Endurance (1h) so ONLY 0x16 (60m) flashes once per hour!
+    const secondaryByte = isPerformance ? 0x01 : 0x00;
+    const tempByte = isActive ? 0x01 : 0x00;
+    const safeMinsByte = (isActive ? (isPerformance ? 30 : mins) : 60) & 0xFF;
+
     console.log(
-      `[QRing BLE] Programming cadence: HR=${mins}m, Temp=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, VRC_HW=${enabledByteHrv ? '30m' : 'OFF(1h-derived)'}, SpO2=${mins > 0 ? `${safeMinsByte}m` : 'OFF'}, StressHW=OFF`
+      `[QRing BLE] Programming Yawell v16 (${isPerformance ? 'Performance 30m' : isActive ? 'Endurance 1h' : 'Pause'}): HR=${isActive ? `${safeMinsByte}m` : 'OFF'}${resetCounterToggle ? '(reset->:00)' : ''}, SpO2_30m=${secondaryByte ? 'ON' : 'OFF'}, HRV_30m=${secondaryByte ? 'ON' : 'OFF'}, Stress_30m=OFF, Temp=${tempByte ? 'ON' : 'OFF'}`
     );
 
-    // 1. Heart rate (0x16) — primary scheduled green LED timer (30m in Performance, 60m in Endurance)
+    // 1. Heart rate (0x16) — ONLY configurable minute timer on Yawell/Colmi ROM.
+    // When locking onto :00/:30 boundary, toggle DISABLE (0x02) -> 220ms -> ENABLE (0x01) to reset internal countdown!
+    if (isActive && resetCounterToggle) {
+      await this.writeBytes(this.makePacket(0x16, [0x02, 0x02, safeMinsByte]));
+      await new Promise((r) => setTimeout(r, 220));
+    }
     const ok16 = await this.writeBytes(this.makePacket(0x16, [0x02, enabledByte16, safeMinsByte]));
     await new Promise((r) => setTimeout(r, 160));
 
-    // 2. SpO2 (0x2C) — RED+IR LED (follows 30m/1h mode)
-    await this.writeBytes(this.makePacket(0x2C, [0x02, enabledBytePref, safeMinsByte]));
-    await new Promise((r) => setTimeout(r, 160));
+    // 2. SpO2 (0x2C) — exact 3-byte upstream Yawell format [0x2C, 0x02, 0x01|0x00] (no 4th byte!)
+    await this.writeBytes(this.makePacket(0x2C, [0x02, secondaryByte]));
+    await new Promise((r) => setTimeout(r, 150));
 
-    // 3. HRV (0x38) — ON in Performance (30m), OFF in Endurance (1h) to prevent 30m ROM flashes
-    await this.writeBytes(this.makePacket(0x38, [0x02, enabledByteHrv, safeMinsByte]));
-    await new Promise((r) => setTimeout(r, 160));
+    // 3. HRV (0x38) — exact 3-byte upstream Yawell format [0x38, 0x02, 0x01|0x00] (no 4th byte!)
+    await this.writeBytes(this.makePacket(0x38, [0x02, secondaryByte]));
+    await new Promise((r) => setTimeout(r, 150));
 
-    // 4. Stress (0x36) — 0x00 = disabled + safeMinsByte fallback so firmware can NEVER loop at 0m
-    await this.writeBytes(this.makePacket(0x36, [0x02, 0x00, safeMinsByte]));
-    await new Promise((r) => setTimeout(r, 160));
+    // 4. Stress (0x36) — exact 3-byte upstream Yawell format [0x36, 0x02, 0x00] (derived from HRV+HR, 0 extra LED flashes)
+    await this.writeBytes(this.makePacket(0x36, [0x02, 0x00]));
+    await new Promise((r) => setTimeout(r, 150));
 
-    // 5. Temperature (0x3A) — NTC thermistor (0 LEDs, follows 30m/1h mode)
-    await this.writeBytes(this.makePacket(0x3A, [0x02, enabledBytePref, safeMinsByte]));
+    // 5. Temperature (0x3A) — exact 4-byte upstream Yawell format [0x3A, 0x03, 0x02, 0x01|0x00] (NTC thermistor, 0 LEDs)
+    await this.writeBytes(this.makePacket(0x3A, [0x03, 0x02, tempByte]));
     await new Promise((r) => setTimeout(r, 140));
 
     if (ok16) {
       this.lastProgrammedIntervalMinutes = mins;
+      this.hardwareConfigStatus = {
+        ...this.hardwareConfigStatus,
+        hrEnabled: isActive,
+        hrMins: isActive ? safeMinsByte : 0,
+        spo2Enabled: Boolean(secondaryByte),
+        hrvEnabled: Boolean(secondaryByte),
+        stressEnabled: false,
+        alignedToSlot: !this.needsBoundaryAlign && isActive,
+      };
+      this.emitHardwareConfig();
+
       if (typeof window !== 'undefined') {
         try {
           localStorage.setItem(
             'vyta_hw_programmed_interval',
             JSON.stringify({
-              cfgVer: 15,
+              cfgVer: 16,
               deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
               minutes: mins,
               needsAlign: this.needsBoundaryAlign,
@@ -1875,6 +1978,11 @@ class QRingBleService {
           );
         } catch (_) {}
       }
+
+      // Read back hardware memory 350ms later to confirm 100% that all 4 registers match!
+      setTimeout(() => {
+        this.querySensorConfigs().catch(() => {});
+      }, 350);
     }
 
     return ok16;
@@ -1886,11 +1994,11 @@ class QRingBleService {
 
   private isNearClockBoundary(intervalMins: number, now: Date = new Date()): boolean {
     if (intervalMins <= 0) return true;
-    const stepMin = intervalMins >= 60 ? 60 : Math.max(15, Math.min(30, intervalMins));
+    const stepMin = intervalMins >= 60 ? 60 : 30;
     const modMin = now.getMinutes() % stepMin;
     const modSec = modMin * 60 + now.getSeconds();
-    const stepSec = stepMin * 60;
-    return modSec <= 90 || modSec >= stepSec - 90;
+    // Strictly 0..4 seconds right after :00:00 (or :30:00 in Performance) so countdown locks onto exact clock hours
+    return modSec <= 4;
   }
 
   private scheduleBoundaryAlignment(intervalMins: number): void {
@@ -1898,29 +2006,55 @@ class QRingBleService {
       clearTimeout(this.boundaryAlignTimer);
       this.boundaryAlignTimer = null;
     }
+    if (this.boundaryPreWakeTimer) {
+      clearTimeout(this.boundaryPreWakeTimer);
+      this.boundaryPreWakeTimer = null;
+    }
     if (intervalMins <= 0) return;
 
     const now = new Date();
     if (this.isNearClockBoundary(intervalMins, now)) {
       if (this.isConnected() && this.needsBoundaryAlign) {
-        this.setAllSensorIntervals(intervalMins, true);
+        this.setAllSensorIntervals(intervalMins, true, true).catch(() => {});
       }
       return;
     }
 
-    const stepMin = intervalMins >= 60 ? 60 : Math.max(15, Math.min(30, intervalMins));
+    const stepMin = intervalMins >= 60 ? 60 : 30;
     const currentMin = now.getMinutes();
     const nextSlotMin = Math.floor(currentMin / stepMin) * stepMin + stepMin;
     const target = new Date(now.getTime());
-    target.setMinutes(nextSlotMin, -5, 0);
-    const delayMs = Math.max(2000, target.getTime() - now.getTime());
+    target.setMinutes(nextSlotMin, 0, 150);
+    const delayMs = Math.max(1500, target.getTime() - now.getTime());
 
-    this.boundaryAlignTimer = setTimeout(() => {
+    const slotLabel = `${String(target.getHours()).padStart(2, '0')}h${String(target.getMinutes()).padStart(2, '0')}`;
+    this.hardwareConfigStatus.alignedToSlot = false;
+    this.hardwareConfigStatus.nextSlotLabel = slotLabel;
+    this.emitHardwareConfig();
+
+    // Wake BLE link 6s before the exact :00/:30 mark if idle-disconnected so the counter reset hits right on time
+    if (delayMs > 7500) {
+      this.boundaryPreWakeTimer = setTimeout(() => {
+        this.boundaryPreWakeTimer = null;
+        if (!this.isConnected() && this.needsBoundaryAlign && this.configuredIntervalMinutes === intervalMins) {
+          this.attemptSilentReconnect(true).catch(() => {});
+        }
+      }, delayMs - 6000);
+    }
+
+    this.boundaryAlignTimer = setTimeout(async () => {
       this.boundaryAlignTimer = null;
-      if (this.isConnected() && this.needsBoundaryAlign && this.configuredIntervalMinutes === intervalMins) {
-        console.log(`[QRing BLE] Aligning hardware timers cleanly onto :00/:30 clock boundary (${intervalMins}m)...`);
-        this.setAllSensorIntervals(intervalMins, true);
+      if (!this.needsBoundaryAlign || this.configuredIntervalMinutes !== intervalMins) return;
+      if (!this.isConnected()) {
+        const reconnected = await this.attemptSilentReconnect(true).catch(() => false);
+        if (!reconnected || !this.isConnected()) {
+          // Reschedule cleanly for the next :00/:30 slot
+          this.scheduleBoundaryAlignment(intervalMins);
+          return;
+        }
       }
+      console.log(`[QRing BLE] Locking hardware countdown onto exact ${slotLabel} boundary (${intervalMins}m)...`);
+      await this.setAllSensorIntervals(intervalMins, true, true);
     }, delayMs);
   }
 
@@ -3060,6 +3194,12 @@ class QRingBleService {
         if (this.lastProgrammedIntervalMinutes !== this.configuredIntervalMinutes) {
           await this.setAllSensorIntervals(this.configuredIntervalMinutes, false);
           await new Promise((r) => setTimeout(r, 90));
+        } else {
+          await this.querySensorConfigs();
+          if (this.needsBoundaryAlign && this.configuredIntervalMinutes > 0 && !this.boundaryAlignTimer) {
+            this.scheduleBoundaryAlignment(this.configuredIntervalMinutes);
+          }
+          await new Promise((r) => setTimeout(r, 60));
         }
 
         // 3. Stored full-day heart rate logs (await full multi-frame 0x15 completion so recent slots aren't cut off)
@@ -3727,24 +3867,34 @@ class QRingBleService {
     }
 
     // 1b. Ring Sensor Interval Configuration Confirmation (header 0x16 / 22)
-    // Response to makePacket(0x16, [0x02, enabledByte, interval]) or query makePacket(0x16, [0x01])
+    // Upstream YawellRingPacketHandler: subType === 0x02 (PREF_WRITE) is an empty write ACK — MUST be ignored!
     if (header === 22 || header === 0x16) {
       if (len >= 4) {
         const subType = dataView.getUint8(1);
+        if (subType === 0x02) {
+          return;
+        }
         const enabledByte = dataView.getUint8(2);
         const intervalMins = dataView.getUint8(3);
         const isEnabled = enabledByte === 1;
-        console.log(`[QRing BLE] Ring Hardware Interval confirmed: ${intervalMins} min (enabled=${isEnabled}, subType=${subType})`);
+        const confirmedMins = intervalMins > 0 ? intervalMins : this.configuredIntervalMinutes;
+        console.log(`[QRing BLE] Ring Hardware HR Interval readback: ${confirmedMins} min (raw=${intervalMins}, enabled=${isEnabled})`);
 
-        // Enforce the user's configured setting: NEVER let ring's stale 15m overwrite 60m!
-        // Note: R21/QRing firmware often returns intervalMins=0 in 0x16 [0x01] read responses even when 30m/60m is active;
-        // ignore intervalMins === 0 when enabled so we never falsely reset the ring's hardware timer mid-cycle.
+        this.hardwareConfigStatus = {
+          ...this.hardwareConfigStatus,
+          hrEnabled: isEnabled,
+          hrMins: isEnabled ? confirmedMins : 0,
+          verifiedAt: Date.now(),
+        };
+        this.emitHardwareConfig();
+
         const wantOn = this.configuredIntervalMinutes > 0;
-        const mismatch = isEnabled !== wantOn;
+        const minsMismatch = wantOn && intervalMins > 0 && intervalMins !== this.configuredIntervalMinutes;
+        const mismatch = isEnabled !== wantOn || minsMismatch;
         if (mismatch && Date.now() - this.lastIntervalFixAt > 10000) {
           this.lastIntervalFixAt = Date.now();
           console.warn(
-            `[QRing BLE] Hardware interval mismatch detected (ring=${isEnabled ? `${intervalMins}m` : 'OFF'}, expected=${wantOn ? `${this.configuredIntervalMinutes}m` : 'OFF'}). Re-enforcing setting...`
+            `[QRing BLE] Hardware HR mismatch detected (ring=${isEnabled ? `${intervalMins}m` : 'OFF'}, expected=${wantOn ? `${this.configuredIntervalMinutes}m` : 'OFF'}). Re-enforcing...`
           );
           this.recordLiveMeasureEvent(
             'led',
@@ -3759,13 +3909,40 @@ class QRingBleService {
       return;
     }
 
-    // 1c. Ring Sensor Monitoring Acknowledgment (0x2C SpO2, 0x36 Stress, 0x38 HRV)
+    // 1c. Ring Secondary Sensor Readback & Enforcement (0x2C SpO2, 0x36 Stress, 0x38 HRV)
+    // Upstream YawellRingPacketHandler: subType === 0x02 (PREF_WRITE) is an empty write ACK — ignore it!
     if ([44, 0x2C, 54, 0x36, 56, 0x38].includes(header)) {
-      const sensorName = (header === 44 || header === 0x2C) ? 'SpO2' : (header === 56 || header === 0x38) ? 'HRV' : 'Stress';
       const subType = len >= 2 ? dataView.getUint8(1) : 0;
-      const enabledRaw = len >= 3 ? dataView.getUint8(2) : 1;
+      if (subType === 0x02) {
+        return;
+      }
+      const isSpo2 = header === 44 || header === 0x2C;
+      const isHrv = header === 56 || header === 0x38;
+      const sensorName = isSpo2 ? 'SpO2' : isHrv ? 'HRV' : 'Stress';
+      const enabledRaw = len >= 3 ? dataView.getUint8(2) : 0;
       const isEnabled = enabledRaw === 1;
-      console.log(`[QRing BLE] Ring Sensor ${sensorName} (0x${header.toString(16)}) preference confirmed: enabled=${isEnabled} (sub=${subType})`);
+      console.log(`[QRing BLE] Ring Sensor ${sensorName} (0x${header.toString(16)}) readback: enabled=${isEnabled}`);
+
+      this.hardwareConfigStatus = {
+        ...this.hardwareConfigStatus,
+        ...(isSpo2 ? { spo2Enabled: isEnabled } : isHrv ? { hrvEnabled: isEnabled } : { stressEnabled: isEnabled }),
+        verifiedAt: Date.now(),
+      };
+      this.emitHardwareConfig();
+
+      const isPerformance = this.configuredIntervalMinutes > 0 && this.configuredIntervalMinutes <= 30;
+      const expectedOn = (isSpo2 || isHrv) ? isPerformance : false;
+      if (isEnabled !== expectedOn && Date.now() - this.lastSecondaryFixAt > 4000) {
+        this.lastSecondaryFixAt = Date.now();
+        console.warn(`[QRing BLE] Secondary sensor ${sensorName} mismatch (ring=${isEnabled ? 'ON' : 'OFF'}, expected=${expectedOn ? 'ON' : 'OFF'}). Enforcing exact 3-byte packet...`);
+        this.writeBytes(this.makePacket(header, [0x02, expectedOn ? 0x01 : 0x00]))
+          .then(() => {
+            setTimeout(() => {
+              this.writeBytes(this.makePacket(header, [0x01])).catch(() => {});
+            }, 250);
+          })
+          .catch(() => {});
+      }
       return;
     }
 

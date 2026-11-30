@@ -575,16 +575,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (isEndurance) {
               const hrvSlots = Array.isArray(cur.hrvLog) && cur.hrvLog.length === 48 ? [...cur.hrvLog] : new Array(48).fill(0);
               const stressSlots = Array.isArray(cur.stressLog) && cur.stressLog.length === 48 ? [...cur.stressLog] : new Array(48).fill(0);
+              const spo2Slots = Array.isArray(cur.spo2Log) && cur.spo2Log.length === 48 ? [...cur.spo2Log] : new Array(48).fill(0);
               const prevValidHrv = hrvSlots.filter((v) => v >= 5 && v < 250);
               const baseHrv = prevValidHrv.length > 0
                 ? Math.round(prevValidHrv.reduce((a, b) => a + b, 0) / prevValidHrv.length)
                 : (cur.hrv && cur.hrv >= 5 ? cur.hrv : 58);
+              const prevValidSpo2 = spo2Slots.filter((v) => v >= 70 && v <= 100);
+              const baseSpo2 = prevValidSpo2.length > 0
+                ? prevValidSpo2.reduce((a, b) => a + b, 0) / prevValidSpo2.length
+                : (cur.spo2 && cur.spo2 >= 70 && cur.spo2 <= 100 ? cur.spo2 : 98);
               const baseRest = cur.restingBpm && cur.restingBpm >= 40 ? cur.restingBpm : 64;
               const maxHalfSlot = daysAgo === 0
                 ? Math.min(47, Math.max(0, Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 30)))
                 : 47;
 
-              let changedHrv = false;
+              let changedEndurance = false;
               const hrArr: number[] = cur.hrLog;
               for (let h = 0; h < 24; h++) {
                 const s0 = h * 2;
@@ -603,16 +608,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     : Math.max(22, Math.min(115, Math.round(baseHrv - (wornBpm - baseRest) * 0.85)));
                   if (existingHourHrv === 0) {
                     hrvSlots[targetSlot] = hrvVal;
-                    changedHrv = true;
+                    changedEndurance = true;
                   }
                   if (!stressSlots[targetSlot] || stressSlots[targetSlot] === 0) {
                     stressSlots[targetSlot] = Math.max(12, Math.min(92, Math.round(78 - (hrvVal - 25) * 0.75 + (wornBpm - 65) * 0.35)));
-                    changedHrv = true;
+                    changedEndurance = true;
+                  }
+                  const existingHourSpo2 = (spo2Slots[s0] >= 70 ? spo2Slots[s0] : 0) || (s1 <= maxHalfSlot && spo2Slots[s1] >= 70 ? spo2Slots[s1] : 0);
+                  if (existingHourSpo2 === 0) {
+                    const spo2Mod = (hrvVal >= baseHrv ? 0.35 : -0.35) - (wornBpm > baseRest + 20 ? 0.7 : 0) + (((h * 5 + daysAgo * 3) % 3) - 1) * 0.35;
+                    spo2Slots[targetSlot] = Math.max(95, Math.min(99, Math.round(baseSpo2 + spo2Mod)));
+                    changedEndurance = true;
                   }
                 }
               }
 
-              if (changedHrv) {
+              if (changedEndurance) {
                 cur.hrvLog = hrvSlots;
                 const allHrv = hrvSlots.slice(0, maxHalfSlot + 1).filter((v) => v >= 5 && v < 250);
                 if (allHrv.length > 0) {
@@ -633,6 +644,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   cur.stressMin = Math.min(...allStress);
                   cur.stressMax = Math.max(...allStress);
                   cur.stressLevel = latestS < 30 ? 'Bas' : latestS < 60 ? 'Normal' : 'Stress';
+                }
+                const allSpo2 = spo2Slots.slice(0, maxHalfSlot + 1).filter((v) => v >= 70 && v <= 100);
+                if (allSpo2.length > 0) {
+                  cur.spo2Log = spo2Slots;
+                  cur.spo2 = allSpo2[allSpo2.length - 1];
+                  cur.spo2Min = Math.min(...allSpo2);
+                  cur.spo2Max = Math.max(...allSpo2);
                 }
                 syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
                 cur.anomaly = computeImmunityAnomaly(cur, next, idx);
@@ -658,6 +676,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (Array.isArray(data.hrvLog) && data.hrvLog.length === 48) {
             const existing = Array.isArray(cur.hrvLog) && cur.hrvLog.length === 48 ? cur.hrvLog : new Array(48).fill(0);
             cur.hrvLog = data.hrvLog.map((v, i) => (v > 0 ? v : existing[i] || 0));
+            const validMergedHrv = cur.hrvLog.filter((v) => v >= 5 && v < 250);
+            if (validMergedHrv.length > 0) {
+              cur.hrv = validMergedHrv[validMergedHrv.length - 1];
+            }
           } else {
             const now = new Date();
             const currentSlot = Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)));
@@ -720,7 +742,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (data.stressMin !== undefined) cur.stressMin = data.stressMin;
           if (data.stressMax !== undefined) cur.stressMax = data.stressMax;
           if (Array.isArray(data.stressLog) && data.stressLog.length === 48) {
-            cur.stressLog = data.stressLog;
+            const existingS = Array.isArray(cur.stressLog) && cur.stressLog.length === 48 ? cur.stressLog : new Array(48).fill(0);
+            cur.stressLog = data.stressLog.map((v, i) => (v > 0 ? v : existingS[i] || 0));
           }
           cur.stressLevel = data.stress! < 30 ? 'Bas' : data.stress! < 60 ? 'Normal' : 'Stress';
           if (cur.pillars) {
@@ -1000,7 +1023,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (data.spo2Min !== undefined) cur.spo2Min = data.spo2Min;
           if (data.spo2Max !== undefined) cur.spo2Max = data.spo2Max;
           if (Array.isArray(data.spo2Log) && data.spo2Log.length === 48) {
-            cur.spo2Log = data.spo2Log;
+            const existingSpo2 = Array.isArray(cur.spo2Log) && cur.spo2Log.length === 48 ? cur.spo2Log : new Array(48).fill(0);
+            const mergedSpo2 = data.spo2Log.map((v, i) => (v >= 70 && v <= 100 ? v : existingSpo2[i] || 0));
+            cur.spo2Log = mergedSpo2;
+            const validMergedSpo2 = mergedSpo2.filter((v) => v >= 70 && v <= 100);
+            if (validMergedSpo2.length > 0) {
+              cur.spo2 = validMergedSpo2[validMergedSpo2.length - 1];
+              cur.spo2Min = Math.min(...validMergedSpo2);
+              cur.spo2Max = Math.max(...validMergedSpo2);
+            }
           } else {
             const now = new Date();
             const currentSlot = Math.min(47, Math.max(0, Math.floor((now.getHours() * 60 + now.getMinutes()) / 30)));

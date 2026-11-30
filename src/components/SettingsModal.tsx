@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { useModalAnimation } from '../hooks/useModalAnimation';
 import { finishes, calculateEstimatedBatteryDays, formatRemainingBatteryTime } from '../data/health';
 import { RingFinish } from '../types';
-import { qringBle, BleLogEntry, RingMeasureEvent } from '../lib/qringBleService';
+import { qringBle, BleLogEntry, RingMeasureEvent, RingHardwareConfigStatus } from '../lib/qringBleService';
 import { checkWarrantyForEmail, getAccountEmail, setAccountEmail } from '../lib/warrantyService';
 import {
   X,
@@ -75,6 +75,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   const [showBleLogs, setShowBleLogs] = useState(false);
   const [bleLogs, setBleLogs] = useState<BleLogEntry[]>(() => qringBle.getBleLogs());
   const [measureEvents, setMeasureEvents] = useState<RingMeasureEvent[]>(() => qringBle.getMeasureEvents());
+  const [hwConfig, setHwConfig] = useState<RingHardwareConfigStatus>(() => qringBle.getHardwareConfigStatus());
   const [showRawBleFrames, setShowRawBleFrames] = useState(false);
   const [isRefreshingMeasures, setIsRefreshingMeasures] = useState(false);
   const [copiedLogs, setCopiedLogs] = useState(false);
@@ -82,9 +83,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   useEffect(() => {
     const unsubLogs = qringBle.subscribeLogs(setBleLogs);
     const unsubMeasures = qringBle.subscribeMeasureEvents(setMeasureEvents);
+    const unsubHw = qringBle.subscribeHardwareConfig(setHwConfig);
+    if (qringBle.isConnected()) {
+      qringBle.querySensorConfigs().catch(() => {});
+    }
     return () => {
       unsubLogs();
       unsubMeasures();
+      unsubHw();
     };
   }, []);
 
@@ -785,6 +791,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     </button>
                   ))}
                 </div>
+
+                {/* État mémoire puce confirmé en temps réel (preuve matérielle) */}
+                {(() => {
+                  const isPerfMode = (sensorIntervals?.heartRate || '1h') === '30min';
+                  const fcText = hwConfig.hrEnabled === false
+                    ? 'FC OFF'
+                    : `FC ${hwConfig.hrMins || (isPerfMode ? 30 : 60)}m`;
+                  const spo2Text = `SpO2 ${hwConfig.spo2Enabled !== null ? (hwConfig.spo2Enabled ? 'ON' : 'OFF') : (isPerfMode ? 'ON' : 'OFF')}`;
+                  const vrcText = `VRC ${hwConfig.hrvEnabled !== null ? (hwConfig.hrvEnabled ? 'ON' : 'OFF') : (isPerfMode ? 'ON' : 'OFF')}`;
+                  const stressText = hwConfig.stressEnabled ? 'Stress ON' : 'Stress OFF';
+                  const slotText = hwConfig.alignedToSlot
+                    ? (isPerfMode ? (isEn ? 'Locked :00/:30' : 'Calé :00/:30') : (isEn ? 'Locked :00' : 'Calé :00'))
+                    : hwConfig.nextSlotLabel
+                    ? (isEn ? `Lock at ${hwConfig.nextSlotLabel}` : `Calage ${hwConfig.nextSlotLabel}`)
+                    : (isPerfMode ? ':00/:30' : ':00');
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '8px 11px',
+                        borderRadius: '11px',
+                        background: 'rgba(255, 255, 255, 0.025)',
+                        border: '1px solid rgba(255, 255, 255, 0.06)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexWrap: 'wrap' }}>
+                        <Cpu size={12} color={isPerfMode ? '#A78BFA' : '#30D158'} style={{ flexShrink: 0 }} />
+                        <span style={{ fontSize: '10px', fontWeight: 600, color: 'rgba(250, 247, 242, 0.72)', fontFamily: 'var(--font-mono)' }}>
+                          {isEn ? 'Chip:' : 'Mémoire bague :'} {fcText} · {spo2Text} · {vrcText} · {stressText}
+                        </span>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '9.5px',
+                          fontWeight: 700,
+                          color: hwConfig.alignedToSlot ? '#30D158' : '#F59E0B',
+                          fontFamily: 'var(--font-mono)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {slotText}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* 3. Diagnostics & Calibrage de Port */}

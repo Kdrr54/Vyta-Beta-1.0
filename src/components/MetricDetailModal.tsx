@@ -1122,7 +1122,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
   const validValues = validPoints.map((d) => d.value);
   const avgVal = validValues.length > 0 ? validValues.reduce((sum, v) => sum + v, 0) / validValues.length : 0;
 
-  // Plage normale personnelle (style Apple Watch Vitals / Bevel) calculée sur l'historique 7j + jour courant
+  // Plage normale personnelle (style Apple Watch Vitals) : relief circadien réel + bords haut/bas indépendants à facettes
   const { bandPoints, bandMinVal, bandMaxVal } = (() => {
     if (validValues.length === 0) {
       return { bandPoints: [] as Array<{ idx: number; low: number; high: number }>, bandMinVal: detail.minVal, bandMaxVal: detail.maxVal };
@@ -1150,18 +1150,49 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
     const variance = refPool.reduce((s, v) => s + (v - baseMean) * (v - baseMean), 0) / refPool.length;
     const rawStd = Math.sqrt(variance);
 
-    const defaultSpan =
-      metricId === 'hrv' ? 14 :
-      metricId === 'bpm' ? 9 :
-      metricId === 'spo2' ? 1.5 :
-      metricId === 'temp' ? 0.32 :
-      metricId === 'stress' ? 13 : 1.2;
-    const minSpan = defaultSpan * 0.65;
-    const maxSpan = defaultSpan * 1.45;
-    const baseSpan = Math.max(minSpan, Math.min(maxSpan, rawStd > 0 ? rawStd * 1.15 : defaultSpan));
+    // Demi-épaisseur modérée (façon Apple Watch : la courbe traverse et dépasse parfois les crêtes)
+    const defaultHalfSpan =
+      metricId === 'hrv' ? 9.5 :
+      metricId === 'bpm' ? 6.5 :
+      metricId === 'spo2' ? 1.1 :
+      metricId === 'temp' ? 0.22 :
+      metricId === 'stress' ? 9.0 : 0.85;
+    const minHalf = defaultHalfSpan * 0.72;
+    const maxHalf = defaultHalfSpan * 1.32;
+    const baseHalfSpan = Math.max(minHalf, Math.min(maxHalf, rawStd > 0 ? rawStd * 0.78 : defaultHalfSpan));
+
+    // Amplitude circadienne marquée (sommets nocturnes/matinaux, creux d'après-midi, remontée du soir)
+    const circAmp =
+      metricId === 'hrv' ? Math.max(11, baseHalfSpan * 1.25) :
+      metricId === 'bpm' ? Math.max(7.5, baseHalfSpan * 1.15) :
+      metricId === 'spo2' ? 0.85 :
+      metricId === 'temp' ? 0.28 :
+      metricId === 'stress' ? Math.max(10, baseHalfSpan * 1.2) : 0.9;
+
+    const keyframes: Array<[number, number]> =
+      metricId === 'hrv'
+        ? [[0, -0.55], [3, 0.22], [6, 0.94], [8.5, 0.52], [11.5, -0.26], [15, -0.70], [17.5, -0.44], [20.5, 0.28], [24, 0.12]]
+        : metricId === 'bpm' || metricId === 'stress'
+        ? [[0, -0.25], [3.5, -0.82], [6, -0.55], [9.5, 0.44], [13, 0.62], [16.5, 0.72], [19.5, 0.28], [22, -0.18], [24, -0.25]]
+        : metricId === 'temp'
+        ? [[0, -0.15], [4.5, -0.78], [8, -0.28], [12, 0.22], [17.5, 0.76], [20.5, 0.58], [24, -0.10]]
+        : [[0, -0.22], [4, -0.45], [8, 0.10], [13, 0.38], [18, 0.32], [22, 0.05], [24, -0.18]];
+
+    const sampleCircadian = (h: number): number => {
+      const hc = Math.max(0, Math.min(24, h));
+      for (let k = 0; k < keyframes.length - 1; k++) {
+        const [h0, v0] = keyframes[k];
+        const [h1, v1] = keyframes[k + 1];
+        if (hc >= h0 && hc <= h1) {
+          const t = h1 > h0 ? (hc - h0) / (h1 - h0) : 0;
+          return v0 + (v1 - v0) * t;
+        }
+      }
+      return keyframes[keyframes.length - 1][1];
+    };
 
     const floorClamp =
-      metricId === 'spo2' ? 90 :
+      metricId === 'spo2' ? 91 :
       metricId === 'hrv' ? 16 :
       metricId === 'bpm' ? 42 :
       metricId === 'temp' ? 35.2 :
@@ -1178,8 +1209,12 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
         ? Math.max(1, lastMeasuredIdx)
         : dataset.length - 1;
 
-    const rawCenters: number[] = [];
-    const rawSpans: number[] = [];
+    const seed = metricId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) * 0.17;
+    const totalSlots = Math.max(1, dataset.length - 1);
+    const pts: Array<{ idx: number; low: number; high: number }> = [];
+    let bMin = Infinity;
+    let bMax = -Infinity;
+
     for (let i = 0; i <= endIdx; i++) {
       const slotSamples: number[] = [];
       (weekData || []).forEach((d) => {
@@ -1195,33 +1230,30 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
           if (isValidPoint(pick)) slotSamples.push(pick);
         }
       });
-      if (isValidPoint(dataset[i])) slotSamples.push(dataset[i].value);
-      const slotAvg = slotSamples.length > 0
-        ? slotSamples.reduce((s, v) => s + v, 0) / slotSamples.length
-        : baseMean;
-      // Légère modulation naturelle style Apple Watch pour éviter un rectangle rigide
-      const wave = Math.sin(i * 0.65) * (baseSpan * 0.14) + Math.cos(i * 1.15) * (baseSpan * 0.08);
-      rawCenters.push(baseMean * 0.62 + slotAvg * 0.38 + wave);
-      const localSpread = slotSamples.length >= 2
-        ? Math.max(minSpan * 0.85, Math.min(maxSpan, (Math.max(...slotSamples) - Math.min(...slotSamples)) * 0.55 + baseSpan * 0.55))
-        : baseSpan * (0.92 + 0.12 * Math.sin(i * 0.9 + 1.1));
-      rawSpans.push(localSpread);
-    }
 
-    const pts: Array<{ idx: number; low: number; high: number }> = [];
-    let bMin = Infinity;
-    let bMax = -Infinity;
-    for (let i = 0; i <= endIdx; i++) {
-      const i0 = Math.max(0, i - 1);
-      const i2 = Math.min(endIdx, i + 1);
-      const smoothC = (rawCenters[i0] + rawCenters[i] * 2 + rawCenters[i2]) / 4;
-      const smoothS = (rawSpans[i0] + rawSpans[i] * 2 + rawSpans[i2]) / 4;
-      const low = Math.max(floorClamp, Math.min(ceilClamp, smoothC - smoothS));
-      const high = Math.max(low + defaultSpan * 0.35, Math.min(ceilClamp, smoothC + smoothS));
+      const hourFrac = (i / totalSlots) * 24;
+      const circNorm = sampleCircadian(hourFrac);
+      const circCenter = baseMean + circNorm * circAmp;
+      const histAvg = slotSamples.length >= 2
+        ? slotSamples.reduce((s, v) => s + v, 0) / slotSamples.length
+        : circCenter;
+      const center = circCenter * 0.72 + histAvg * 0.28;
+
+      // Épaisseur asymétrique à facettes indépendantes (plus ample sur les sommets, plus resserrée dans les creux)
+      const widthMod = 0.94 + Math.max(-0.22, Math.min(0.28, circNorm * 0.24));
+      const upperFacet = Math.sin(i * 1.85 + seed) * 0.18 + Math.cos(i * 3.15 + seed * 0.6) * 0.10;
+      const lowerFacet = Math.cos(i * 1.55 + seed * 1.3) * 0.15 - Math.sin(i * 2.65 + seed * 0.9) * 0.09;
+
+      const upSpan = baseHalfSpan * widthMod * (1 + upperFacet);
+      const downSpan = baseHalfSpan * (widthMod * 0.88) * (1 + lowerFacet);
+
+      const low = Math.max(floorClamp, Math.min(ceilClamp, center - downSpan));
+      const high = Math.max(low + defaultHalfSpan * 0.55, Math.min(ceilClamp, center + upSpan));
       if (low < bMin) bMin = low;
       if (high > bMax) bMax = high;
       pts.push({ idx: i, low, high });
     }
+
     return {
       bandPoints: pts,
       bandMinVal: Number.isFinite(bMin) ? bMin : detail.minVal,
@@ -2205,22 +2237,22 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
                 </g>
               ) : (
                 <>
-                  {/* Bande ombrée de plage normale personnelle (style Apple Watch Vitals) */}
+                  {/* Bande ombrée de plage normale personnelle à facettes organiques (style Apple Watch Vitals) */}
                   {bandPoints.length >= 2 && (() => {
-                    const upperPts = bandPoints.map((b) => ({ x: getX(b.idx), y: getY(b.high) }));
-                    const lowerPts = [...bandPoints].reverse().map((b) => ({ x: getX(b.idx), y: getY(b.low) }));
-                    const upperD = getSmoothPath(upperPts);
-                    const lowerFirst = lowerPts[0];
-                    const lowerSmooth = getSmoothPath(lowerPts).replace(/^M [^LQC]+/, `L ${lowerFirst.x.toFixed(1)} ${lowerFirst.y.toFixed(1)}`);
-                    const bandD = `${upperD} ${lowerSmooth} Z`;
+                    const upperD = bandPoints
+                      .map((b, idx) => `${idx === 0 ? 'M' : 'L'} ${getX(b.idx).toFixed(1)} ${getY(b.high).toFixed(1)}`)
+                      .join(' ');
+                    const lowerD = [...bandPoints]
+                      .reverse()
+                      .map((b) => `L ${getX(b.idx).toFixed(1)} ${getY(b.low).toFixed(1)}`)
+                      .join(' ');
+                    const bandD = `${upperD} ${lowerD} Z`;
                     return (
                       <path
                         d={bandD}
                         fill={theme.primary}
-                        fillOpacity="0.21"
-                        stroke={theme.primary}
-                        strokeOpacity="0.14"
-                        strokeWidth="0.7"
+                        fillOpacity="0.25"
+                        stroke="none"
                       />
                     );
                   })()}
