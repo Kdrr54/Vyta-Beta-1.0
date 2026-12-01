@@ -270,14 +270,8 @@ class QRingBleService {
   // Default 60-minute autonomous cadence (0 continuous, preserves 5-7d ring battery)
   private configuredIntervalMinutes = 60;
   private lastProgrammedIntervalMinutes: number | null = null;
-  private needsBoundaryAlign = false;
-  private hrBridgeActive = false;
-  private hrExpectedIntervalMins = 60;
-  private bridgeTargetTs = 0;
   private isApplyingSensorConfig = false;
   private activeSensorConfigPromise: Promise<boolean> | null = null;
-  private boundaryAlignTimer: any = null;
-  private boundaryPreWakeTimer: any = null;
   private lastIntervalFixAt = 0;
   private lastSecondaryFixAt = 0;
 
@@ -373,20 +367,14 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 20 &&
+            parsed?.cfgVer === 21 &&
             typeof parsed?.minutes === 'number' &&
+            (parsed.minutes === 0 || parsed.minutes === 30 || parsed.minutes === 60) &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
           ) {
             this.lastProgrammedIntervalMinutes = parsed.minutes;
-            this.needsBoundaryAlign = Boolean(parsed?.needsAlign);
-            this.hrBridgeActive = Boolean(parsed?.bridgeActive);
-            this.bridgeTargetTs = typeof parsed?.bridgeTargetTs === 'number' ? parsed.bridgeTargetTs : 0;
-            this.hrExpectedIntervalMins =
-              typeof parsed?.expectedMins === 'number' && parsed.expectedMins > 0
-                ? parsed.expectedMins
-                : parsed.minutes;
           } else {
-            // Nettoyage unique pour appliquer le protocole officiel QCBandSDK v1.0.0 (cfgVer 20)
+            // Nettoyage unique pour écraser tout intervalle résiduel (ex: 15m) avec le protocole fixe QCBandSDK v21
             localStorage.removeItem('vyta_strict_led_schedule');
             localStorage.removeItem('vyta_hw_programmed_interval');
           }
@@ -401,21 +389,21 @@ class QRingBleService {
           const parsed = JSON.parse(intervalsStr);
           if (parsed.heartRate === 'pause') {
             this.configuredIntervalMinutes = 0;
-          } else if (parsed.heartRate === '30min') {
+          } else if (parsed.heartRate === '30min' || parsed.heartRate === '15min') {
             this.configuredIntervalMinutes = 30;
-          } else if (parsed.heartRate === '1h') {
+          } else {
             this.configuredIntervalMinutes = 60;
-          } else if (parsed.heartRate === '2h') {
-            this.configuredIntervalMinutes = 120;
-          } else if (parsed.heartRate === '15min') {
-            this.configuredIntervalMinutes = 15;
           }
         } else {
           const saved = localStorage.getItem('vyta_ring_interval');
           if (saved) {
             const val = parseInt(saved, 10);
-            if (val === 0 || val === 5 || val === 10 || val === 15 || val === 30 || val === 60 || val === 120) {
-              this.configuredIntervalMinutes = val;
+            if (val <= 0) {
+              this.configuredIntervalMinutes = 0;
+            } else if (val <= 30) {
+              this.configuredIntervalMinutes = 30;
+            } else {
+              this.configuredIntervalMinutes = 60;
             }
           }
         }
@@ -425,12 +413,12 @@ class QRingBleService {
         if (document.visibilityState === 'visible') {
           if (!this.isConnected() && !this.userExplicitlyDisconnected) {
             this.reconnectAttempts = 0;
-            console.log('[QRing BLE] App resumed to foreground, verifying ring connection...');
+            console.log('[Aurel BLE] App resumed to foreground, verifying ring connection...');
             this.autoConnectSavedDevice();
           } else if (this.isConnected()) {
             // Cooldown 90s to avoid waking the ring BLE radio repeatedly on rapid app switching
             if (Date.now() - this.lastPeriodicSyncTime > 90 * 1000) {
-              console.log('[QRing BLE] App resumed to foreground, syncing stored ring memory...');
+              console.log('[Aurel BLE] App resumed to foreground, syncing stored ring memory...');
               this.syncAllRingData();
             }
           }
@@ -832,7 +820,7 @@ class QRingBleService {
       try {
         cb(data);
       } catch (e) {
-        console.error('[QRing BLE] Listener callback error:', e);
+        console.error('[Aurel BLE] Listener callback error:', e);
       }
     });
   }
@@ -842,7 +830,7 @@ class QRingBleService {
       try {
         cb(device);
       } catch (e) {
-        console.error('[QRing BLE] Discovery listener callback error:', e);
+        console.error('[Aurel BLE] Discovery listener callback error:', e);
       }
     });
   }
@@ -855,7 +843,7 @@ class QRingBleService {
    */
   private startHeartbeat() {
     this.stopHeartbeat();
-    console.log('[QRing BLE] Starting low-power periodic sync check (15m foreground flash sync)...');
+    console.log('[Aurel BLE] Starting low-power periodic sync check (15m foreground flash sync)...');
     this.heartbeatInterval = setInterval(async () => {
       if (!this.isConnected()) {
         this.stopHeartbeat();
@@ -879,7 +867,7 @@ class QRingBleService {
           await this.syncAllRingData();
         }
       } catch (e) {
-        console.warn('[QRing BLE] Low-power periodic check notice:', e);
+        console.warn('[Aurel BLE] Low-power periodic check notice:', e);
       }
     }, 15 * 60 * 1000);
   }
@@ -901,7 +889,7 @@ class QRingBleService {
     }
 
     this.isAutoReconnecting = true;
-    console.log('[QRing BLE AutoReconnect] Starting silent auto-reconnect with backoff...');
+    console.log('[Aurel BLE AutoReconnect] Starting silent auto-reconnect with backoff...');
 
     const runAttempt = async () => {
       if (!this.isAutoReconnecting || this.isConnected() || this.userExplicitlyDisconnected) {
@@ -917,7 +905,7 @@ class QRingBleService {
 
       const success = await this.attemptSilentReconnect();
       if (success) {
-        console.log('[QRing BLE AutoReconnect] Auto-reconnect successful!');
+        console.log('[Aurel BLE AutoReconnect] Auto-reconnect successful!');
         this.reconnectAttempts = 0;
         this.stopAutoReconnect();
         return;
@@ -985,7 +973,7 @@ class QRingBleService {
       try {
         rawConnected = await BleClient.getConnectedDevices(serviceCandidates);
       } catch (err) {
-        console.warn('[QRing BLE] Error in getConnectedDevices with primary services:', err);
+        console.warn('[Aurel BLE] Error in getConnectedDevices with primary services:', err);
       }
 
       // Fallback query with standard generic services if primary candidate query returned nothing
@@ -1073,7 +1061,7 @@ class QRingBleService {
 
       return results;
     } catch (e) {
-      console.warn('[QRing BLE] getSystemConnectedRings error:', e);
+      console.warn('[Aurel BLE] getSystemConnectedRings error:', e);
       return [];
     }
   }
@@ -1107,7 +1095,7 @@ class QRingBleService {
 
         if (match) {
           console.log(
-            '[QRing BLE AutoReconnect] Ring is already connected to iOS! Attaching GATT:',
+            '[Aurel BLE AutoReconnect] Ring is already connected to iOS! Attaching GATT:',
             match.deviceId,
             match.name
           );
@@ -1121,11 +1109,11 @@ class QRingBleService {
       const savedName = this.getSavedDeviceName() || 'Aurel Ring One';
       if (savedId) {
         try {
-          console.log('[QRing BLE AutoReconnect] Attempting direct connect to saved UUID:', savedId);
+          console.log('[Aurel BLE AutoReconnect] Attempting direct connect to saved UUID:', savedId);
           const res = await this.connectDirectly(savedId, savedName, skipInitialSync);
           if (res.success) return true;
         } catch (e) {
-          console.warn('[QRing BLE AutoReconnect] Direct connect note:', e);
+          console.warn('[Aurel BLE AutoReconnect] Direct connect note:', e);
         }
 
         // Step 3: Fast 3.5s scan in case peripheral changed address or was power-cycled
@@ -1133,7 +1121,7 @@ class QRingBleService {
           const scannedDevice = await this.scanQuickForSavedDevice(savedId, savedName, 3500);
           if (scannedDevice) {
             console.log(
-              '[QRing BLE AutoReconnect] Found ring via scan, connecting:',
+              '[Aurel BLE AutoReconnect] Found ring via scan, connecting:',
               scannedDevice.deviceId
             );
             const res = await this.connectDirectly(
@@ -1144,11 +1132,11 @@ class QRingBleService {
             if (res.success) return true;
           }
         } catch (e) {
-          console.warn('[QRing BLE AutoReconnect] Quick scan note:', e);
+          console.warn('[Aurel BLE AutoReconnect] Quick scan note:', e);
         }
       }
     } catch (err) {
-      console.warn('[QRing BLE AutoReconnect] Attempt error:', err);
+      console.warn('[Aurel BLE AutoReconnect] Attempt error:', err);
     }
 
     return false;
@@ -1254,7 +1242,7 @@ class QRingBleService {
       }
     } catch (err: any) {
       this.isConnecting = false;
-      console.warn('[QRing BLE] Pairing cancelled or failed:', err);
+      console.warn('[Aurel BLE] Pairing cancelled or failed:', err);
       return {
         success: false,
         deviceName: '',
@@ -1267,7 +1255,7 @@ class QRingBleService {
    * Native iOS / Android Bluetooth connection using background LE scan
    */
   private async scanAndConnectNative(): Promise<{ success: boolean; deviceName: string; battery?: number; error?: string }> {
-    console.log('[QRing BLE Native] Initializing CoreBluetooth...');
+    console.log('[Aurel BLE Native] Initializing CoreBluetooth...');
     if (!this.isNativeInitialized) {
       await BleClient.initialize();
       this.isNativeInitialized = true;
@@ -1278,7 +1266,7 @@ class QRingBleService {
       const systemRings = await this.getSystemConnectedRings();
       if (systemRings && systemRings.length > 0) {
         const ring = systemRings[0];
-        console.log('[QRing BLE Native] Ring is already connected to iOS! Directly attaching to:', ring.name, ring.deviceId);
+        console.log('[Aurel BLE Native] Ring is already connected to iOS! Directly attaching to:', ring.name, ring.deviceId);
         this.notifyDiscoveredDevice(ring);
         const connRes = await this.connectDirectly(ring.deviceId, ring.name);
         this.isConnecting = false;
@@ -1287,10 +1275,10 @@ class QRingBleService {
         }
       }
     } catch (e) {
-      console.warn('[QRing BLE Native] getSystemConnectedRings check in scan note:', e);
+      console.warn('[Aurel BLE Native] getSystemConnectedRings check in scan note:', e);
     }
 
-    console.log('[QRing BLE Native] Starting background LE scan...');
+    console.log('[Aurel BLE Native] Starting background LE scan...');
     return new Promise((resolve) => {
       let isResolved = false;
 
@@ -1375,7 +1363,7 @@ class QRingBleService {
           // Notify UI about discovered candidate if newly found
           if (!seenIds.has(deviceId)) {
             seenIds.add(deviceId);
-            console.log('[QRing BLE Scanner] Discovered named peripheral:', rawName, deviceId, 'isRing:', isRing);
+            console.log('[Aurel BLE Scanner] Discovered named peripheral:', rawName, deviceId, 'isRing:', isRing);
             this.notifyDiscoveredDevice({
               deviceId,
               name: rawName,
@@ -1388,7 +1376,7 @@ class QRingBleService {
           if (isRing && !isResolved) {
             isResolved = true;
             clearTimeout(timeout);
-            console.log('[QRing BLE Scanner] Smart ring detected! Stopping scan & connecting to:', rawName);
+            console.log('[Aurel BLE Scanner] Smart ring detected! Stopping scan & connecting to:', rawName);
             try {
               await BleClient.stopLEScan();
             } catch (_) {}
@@ -1403,7 +1391,7 @@ class QRingBleService {
           isResolved = true;
           clearTimeout(timeout);
           this.isConnecting = false;
-          console.error('[QRing BLE Native] Scan error:', err);
+          console.error('[Aurel BLE Native] Scan error:', err);
           resolve({
             success: false,
             deviceName: '',
@@ -1423,13 +1411,13 @@ class QRingBleService {
     skipInitialSync: boolean = false
   ): Promise<{ success: boolean; deviceName: string; battery?: number; error?: string }> {
     try {
-      console.log('[QRing BLE Native] Connecting to GATT server for:', deviceName, deviceId);
+      console.log('[Aurel BLE Native] Connecting to GATT server for:', deviceName, deviceId);
       this.userExplicitlyDisconnected = false;
 
       await BleClient.connect(
         deviceId,
         (disconnectedId) => {
-          console.warn('[QRing BLE Native] Peripheral disconnected:', disconnectedId || deviceId);
+          console.warn('[Aurel BLE Native] Peripheral disconnected:', disconnectedId || deviceId);
           this.pushBleLog('EVT', `Déconnectée (${deviceName})`);
           this.connectedDeviceId = null;
           this.flushPendingSdkWaiters();
@@ -1465,7 +1453,7 @@ class QRingBleService {
                 }
               } catch (_) {}
             }
-            console.log('[QRing BLE Native] Disconnection detected, launching auto-reconnect engine...');
+            console.log('[Aurel BLE Native] Disconnection detected, launching auto-reconnect engine...');
             this.scheduleAutoReconnect();
           }
         },
@@ -1488,7 +1476,7 @@ class QRingBleService {
       // 1. Dynamic GATT Discovery: locate active write and notify characteristics
       try {
         const services = await BleClient.getServices(deviceId);
-        console.log('[QRing BLE Native] Found', services.length, 'services');
+        console.log('[Aurel BLE Native] Found', services.length, 'services');
 
         for (const s of services) {
           const sUuid = s.uuid.toLowerCase();
@@ -1500,11 +1488,11 @@ class QRingBleService {
               const cUuid = c.uuid.toLowerCase();
               if (cUuid.includes('de5bf72a') || c.properties.write || c.properties.writeWithoutResponse) {
                 this.activeBigDataRxUuid = c.uuid;
-                console.log('[QRing BLE Native] Matched BigData RX char:', c.uuid);
+                console.log('[Aurel BLE Native] Matched BigData RX char:', c.uuid);
               }
               if (cUuid.includes('de5bf729') || c.properties.notify || c.properties.indicate) {
                 this.activeBigDataTxUuid = c.uuid;
-                console.log('[QRing BLE Native] Matched BigData TX char:', c.uuid);
+                console.log('[Aurel BLE Native] Matched BigData TX char:', c.uuid);
               }
             }
           }
@@ -1515,18 +1503,18 @@ class QRingBleService {
               if (c.properties.write || c.properties.writeWithoutResponse) {
                 this.activeServiceUuid = s.uuid;
                 this.activeRxUuid = c.uuid;
-                console.log('[QRing BLE Native] Matched RX char:', c.uuid, 'in service:', s.uuid);
+                console.log('[Aurel BLE Native] Matched RX char:', c.uuid, 'in service:', s.uuid);
               }
               if (c.properties.notify || c.properties.indicate) {
                 this.activeServiceUuid = s.uuid;
                 this.activeTxUuid = c.uuid;
-                console.log('[QRing BLE Native] Matched TX char:', c.uuid, 'in service:', s.uuid);
+                console.log('[Aurel BLE Native] Matched TX char:', c.uuid, 'in service:', s.uuid);
               }
             }
           }
         }
       } catch (e) {
-        console.warn('[QRing BLE Native] getServices discovery warning:', e);
+        console.warn('[Aurel BLE Native] getServices discovery warning:', e);
       }
 
       // 2. Start Vendor TX Notifications on discovered characteristic and fallbacks
@@ -1539,9 +1527,9 @@ class QRingBleService {
             this.handleVendorNotification(val);
           }
         );
-        console.log('[QRing BLE Native] Vendor TX notifications active on:', this.activeTxUuid);
+        console.log('[Aurel BLE Native] Vendor TX notifications active on:', this.activeTxUuid);
       } catch (e) {
-        console.warn('[QRing BLE Native] Failed to start notifications on active service, trying QRING_SERVICE_UUID fallback:', e);
+        console.warn('[Aurel BLE Native] Failed to start notifications on active service, trying QRING_SERVICE_UUID fallback:', e);
         try {
           await BleClient.startNotifications(
             deviceId,
@@ -1554,9 +1542,9 @@ class QRingBleService {
           this.activeServiceUuid = QRING_SERVICE_UUID;
           this.activeRxUuid = QRING_RX_CHAR_UUID;
           this.activeTxUuid = QRING_TX_CHAR_UUID;
-          console.log('[QRing BLE Native] Fallback notifications active on QRING_SERVICE_UUID');
+          console.log('[Aurel BLE Native] Fallback notifications active on QRING_SERVICE_UUID');
         } catch (e2) {
-          console.warn('[QRing BLE Native] Fallback notifications also failed:', e2);
+          console.warn('[Aurel BLE Native] Fallback notifications also failed:', e2);
         }
       }
 
@@ -1571,9 +1559,9 @@ class QRingBleService {
               this.handleBigDataNotification(val);
             }
           );
-          console.log('[QRing BLE Native] Big Data notifications active on:', this.activeBigDataTxUuid);
+          console.log('[Aurel BLE Native] Big Data notifications active on:', this.activeBigDataTxUuid);
         } catch (eBd) {
-          console.warn('[QRing BLE Native] Big Data startNotifications warning:', eBd);
+          console.warn('[Aurel BLE Native] Big Data startNotifications warning:', eBd);
         }
       }
 
@@ -1588,7 +1576,7 @@ class QRingBleService {
           const b = batVal.getUint8(0);
           if (b > 0 && b <= 100) {
             batteryLevel = b;
-            console.log('[QRing BLE Native] Standard Battery level:', batteryLevel, '%');
+            console.log('[Aurel BLE Native] Standard Battery level:', batteryLevel, '%');
           }
         }
       } catch (_) {}
@@ -1607,14 +1595,14 @@ class QRingBleService {
               if (bpm >= 40 && bpm <= 220) {
                 this.lastLiveDataAt = Date.now();
                 this.lastLiveAckAt = Date.now();
-                console.log('[QRing BLE Native] Standard GATT 0x180D Heart Rate:', bpm, 'bpm');
+                console.log('[Aurel BLE Native] Standard GATT 0x180D Heart Rate:', bpm, 'bpm');
                 this.recordLiveMeasureEvent('bpm', 'BPM', `${bpm} bpm`, 'green', 'live');
                 this.notify({ heartRate: bpm, liveHeartRate: bpm, isConnected: true });
               }
             }
           }
         );
-        console.log('[QRing BLE Native] Standard GATT 0x180D Heart Rate notifications active');
+        console.log('[Aurel BLE Native] Standard GATT 0x180D Heart Rate notifications active');
       } catch (_) {}
 
       const decodeGattUtf8 = (dv?: DataView | null): string | undefined => {
@@ -1701,7 +1689,7 @@ class QRingBleService {
 
       return { success: true, deviceName, battery: batteryLevel };
     } catch (err: any) {
-      console.error('[QRing BLE Native] Connect directly error:', err);
+      console.error('[Aurel BLE Native] Connect directly error:', err);
       return { success: false, deviceName, error: err?.message || 'Échec de connexion au périphérique.' };
     }
   }
@@ -1823,7 +1811,7 @@ class QRingBleService {
 
       return { success: true };
     } catch (err: any) {
-      console.warn('[QRing BLE Discovery] Scan error:', err);
+      console.warn('[Aurel BLE Discovery] Scan error:', err);
       return { success: false, error: err?.message || 'Erreur lors du scan Bluetooth.' };
     }
   }
@@ -1844,7 +1832,7 @@ class QRingBleService {
    * Web Bluetooth connection (Chrome / Edge with Web Bluetooth)
    */
   private async connectWeb(): Promise<{ success: boolean; deviceName: string; battery?: number }> {
-    console.log('[QRing BLE Web] Requesting Web Bluetooth Device...');
+    console.log('[Aurel BLE Web] Requesting Web Bluetooth Device...');
     const device = await (navigator as any).bluetooth.requestDevice({
       filters: [
         { services: [QRING_SERVICE_UUID] },
@@ -1870,12 +1858,12 @@ class QRingBleService {
     const deviceName = device.name || 'Aurel Ring One';
 
     device.addEventListener('gattserverdisconnected', () => {
-      console.warn('[QRing BLE Web] Device disconnected');
+      console.warn('[Aurel BLE Web] Device disconnected');
       this.stopHeartbeat();
       this.notify({ isConnected: false, deviceName });
     });
 
-    console.log('[QRing BLE Web] Connecting to GATT Server...');
+    console.log('[Aurel BLE Web] Connecting to GATT Server...');
     const server = await device.gatt?.connect();
     this.server = server;
 
@@ -1902,7 +1890,7 @@ class QRingBleService {
       await this.syncAllRingData();
       this.startHeartbeat();
     } catch (e) {
-      console.warn('[QRing BLE Web] Vendor service setup notice:', e);
+      console.warn('[Aurel BLE Web] Vendor service setup notice:', e);
     }
 
     this.notify({
@@ -1942,7 +1930,7 @@ class QRingBleService {
     const rsp = await this.executeSdkCmd(0x01, [bcdYear, bcdMonth, bcdDay, bcdHour, bcdMin, bcdSec, 4], 450);
     const ok = rsp !== null;
     console.log(
-      '[QRing BLE] Official SetTimeReq (BCD, fr=4):',
+      '[Aurel BLE] Official SetTimeReq (BCD, fr=4):',
       ok ? 'ACK' : 'Sent',
       `(${now.toLocaleDateString()} ${now.toLocaleTimeString()})`
     );
@@ -1981,13 +1969,9 @@ class QRingBleService {
       localStorage.setItem(
         'vyta_hw_programmed_interval',
         JSON.stringify({
-          cfgVer: 20,
+          cfgVer: 21,
           deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
           minutes: mins,
-          needsAlign: this.needsBoundaryAlign,
-          bridgeActive: this.hrBridgeActive,
-          bridgeTargetTs: this.bridgeTargetTs,
-          expectedMins: this.hrExpectedIntervalMins,
           ts: Date.now(),
         })
       );
@@ -2011,33 +1995,25 @@ class QRingBleService {
   }
 
   /**
-   * Writes 0x16 HeartRateSettingReq and verifies via 0x16 [0x01] readback;
+   * Writes 0x16 HeartRateSettingReq directly with fixed interval (60m or 30m) and verifies via 0x16 [0x01] readback;
    * automatically falls back to legacy 3-byte subData if older ROM ignores 6-byte payload.
    */
   private async writeAndVerifyHeartRateRegister(
     enable: boolean,
-    intervalMins: number,
-    resetCountdownFirst: boolean = false
+    intervalMins: number
   ): Promise<{ ok: boolean; confirmedEnabled: boolean; confirmedMins: number }> {
     const minB = Math.max(1, Math.min(60, this.hrMinInterval || 5));
     const targetByte = Math.max(minB, Math.min(240, Math.round(intervalMins || 60)));
 
-    if (enable && resetCountdownFirst) {
-      await this.executeSdkCmd(0x16, this.buildHeartRateWriteSubData(false, targetByte), 360);
-    }
-
     await this.executeSdkCmd(0x16, this.buildHeartRateWriteSubData(enable, targetByte), 380);
-    let readRsp = await this.executeSdkCmd(0x16, [0x01], 380);
+    const readRsp = await this.executeSdkCmd(0x16, [0x01], 380);
 
     let confirmedEnabled = readRsp && readRsp.length >= 3 ? readRsp[2] === 1 : enable;
     let confirmedMins = readRsp && readRsp.length >= 4 && readRsp[3] > 0 ? readRsp[3] : targetByte;
 
     // Fallback for legacy 3-byte Colmi/QRing ROM if 6-byte write was ignored
-    if (readRsp && (confirmedEnabled !== enable || (enable && confirmedMins !== targetByte && targetByte % minB === 0))) {
+    if (readRsp && (confirmedEnabled !== enable || (enable && confirmedMins !== targetByte))) {
       const enByte = enable ? 0x01 : 0x02;
-      if (enable && resetCountdownFirst) {
-        await this.executeSdkCmd(0x16, [0x02, 0x02, targetByte], 320);
-      }
       await this.executeSdkCmd(0x16, [0x02, enByte, targetByte], 360);
       const retryRsp = await this.executeSdkCmd(0x16, [0x01], 360);
       if (retryRsp && retryRsp.length >= 4) {
@@ -2050,100 +2026,34 @@ class QRingBleService {
   }
 
   /**
-   * Locks 0x16 onto the definitive cadence (60m in Endurance, 30m in Performance).
-   * Called automatically when:
-   * - Ring pushes its `:00` measurement notification (`0x73`) in background (even with iPhone screen locked!)
-   * - Foreground `:00` / `:30` boundary timer triggers
-   * - App reconnects right at or after `bridgeTargetTs`
-   */
-  private async lockDefinitiveHrInterval(reason: string, resetCounter: boolean = false): Promise<void> {
-    const mins = this.configuredIntervalMinutes;
-    if (mins <= 0 || !this.isConnected() || this.isApplyingSensorConfig) return;
-
-    const stepMin = mins >= 60 ? 60 : 30;
-    const now = new Date();
-    // If we woke up way past the boundary (e.g. phone was out of BLE range at 17:00 and reconnected at 17:23),
-    // re-bridge cleanly to the next `:00` instead of locking 60m onto `:23`!
-    if (!this.isNearClockBoundary(stepMin, now) && reason === 'reconnect-expired') {
-      console.log(`[QRing BLE] Bridge expired off-boundary (${now.getHours()}h${now.getMinutes()}); re-bridging to next :00...`);
-      await this.setAllSensorIntervals(mins, true, false);
-      return;
-    }
-
-    this.isApplyingSensorConfig = true;
-    try {
-      console.log(`[QRing BLE] Locking definitive ${stepMin}m HR cadence onto exact clock slot (reason=${reason})...`);
-      this.hrExpectedIntervalMins = stepMin;
-      const res = await this.writeAndVerifyHeartRateRegister(true, stepMin, resetCounter);
-      this.hrBridgeActive = false;
-      this.needsBoundaryAlign = false;
-      this.bridgeTargetTs = 0;
-      if (this.boundaryAlignTimer) {
-        clearTimeout(this.boundaryAlignTimer);
-        this.boundaryAlignTimer = null;
-      }
-      if (this.boundaryPreWakeTimer) {
-        clearTimeout(this.boundaryPreWakeTimer);
-        this.boundaryPreWakeTimer = null;
-      }
-      this.lastProgrammedIntervalMinutes = mins;
-      this.hardwareConfigStatus = {
-        ...this.hardwareConfigStatus,
-        hrEnabled: res.confirmedEnabled,
-        hrMins: res.confirmedMins || stepMin,
-        alignedToSlot: true,
-        nextSlotLabel: null,
-        verifiedAt: Date.now(),
-      };
-      this.emitHardwareConfig();
-      this.persistProgrammedSchedule(mins);
-    } finally {
-      this.isApplyingSensorConfig = false;
-    }
-  }
-
-  /**
-   * Verifies sensor schedule on connect without disturbing an already-locked `:00` countdown.
+   * Verifies sensor schedule on connect:
+   * - If cfgVer 21 has not yet been applied to this ring (or mode changed), writes fixed 60m/30m/OFF immediately.
+   * - Otherwise reads all registers via querySensorConfigs() and auto-heals only if any register drifted.
    */
   private async ensureOfficialSensorScheduleOnConnect(): Promise<void> {
     if (!this.isConnected()) return;
     const mins = this.configuredIntervalMinutes;
     if (this.lastProgrammedIntervalMinutes !== mins) {
-      await this.setAllSensorIntervals(mins, false);
+      await this.setAllSensorIntervals(mins, true);
       return;
-    }
-    if (this.hrBridgeActive && mins > 0) {
-      if (this.bridgeTargetTs > 0 && Date.now() >= this.bridgeTargetTs - 30000) {
-        await this.lockDefinitiveHrInterval('reconnect-expired', false);
-        return;
-      }
-      if (!this.boundaryAlignTimer) {
-        this.scheduleBoundaryAlignment(mins);
-      }
     }
     await this.querySensorConfigs();
   }
 
   /**
-   * Official QCBandSDK v1.0.0 (260918) Autonomous Sensor Configuration:
-   * 1. Reads current register metadata (`0x16`, `0x36`, `0x2C`, `0x3A`) so `minInterval` constraints are respected.
-   * 2. Strictly disables ALL 7 parasitic green-LED factory auto-monitors:
-   *    - `0x36` Stress (`PressureSettingReq` with `minInterval` — kills 5-min default green LED!)
-   *    - `0x3A` type `0x04` RRI Auto-Measure (`SugarLipidsSettingReq` — kills RRI green LED!)
-   *    - `0x3A` type `0x05` Scheduled Emotion (`SugarLipidsSettingReq` — kills Emotion green LED!)
-   *    - `0x3A` types `0x00, 0x01, 0x02` Scheduled Glucose / Lipids / Uric Acid
-   *    - `0x0C` Scheduled Blood Pressure (`BpSettingReq`)
-   * 3. Configures mode-specific sensors:
-   *    - Endurance (`60m`): HR `ON` (`60m` bridged & locked onto `:00`), Temp `ON` (`60m`, 0 LEDs), SpO2 `OFF`, HRV `OFF`
-   *    - Performance (`30m`): HR `ON` (`30m` bridged & locked onto `:00/:30`), SpO2 `ON` (`30m`), HRV `ON`, Temp `ON` (`30m`)
-   *    - Pause (`0m`): All optical & thermal timers `OFF` (accelerometer steps `0x43` remain active 24/7 with 0 LEDs)
+   * Official QCBandSDK v1.0.0 (260918) Autonomous Sensor Configuration (cfgVer 21):
+   * - NEVER writes intermediate/temporary intervals (5m, 10m, 15m): QCBandSDK's daily HR grid starts natively
+   *   at 00:00 midnight (24h / interval), so fixed `60m` triggers natively on exact `:00` hours and `30m` on `:00/:30`
+   *   even when the iPhone is completely off or locked.
+   * - Strictly disables ALL 7 parasitic green-LED factory auto-monitors:
+   *   `0x36` Stress, `0x3A-04` RRI, `0x3A-05` Emotion, `0x3A-00..02` Glucose/Lipids/UricAcid, `0x0C` Blood Pressure.
    */
   public async setAllSensorIntervals(
     minutes?: number,
-    force: boolean = false,
-    resetCounterToggle: boolean = false
+    force: boolean = false
   ): Promise<boolean> {
-    const mins = minutes ?? this.configuredIntervalMinutes;
+    const rawMins = minutes ?? this.configuredIntervalMinutes;
+    const mins = rawMins <= 0 ? 0 : rawMins <= 30 ? 30 : 60;
     this.configuredIntervalMinutes = mins;
     try {
       if (typeof window !== 'undefined') {
@@ -2155,15 +2065,7 @@ class QRingBleService {
       return false;
     }
 
-    // Do not disturb an already-programmed cadence unless forced or bridge expired
     if (!force && this.lastProgrammedIntervalMinutes === mins) {
-      if (this.hrBridgeActive && mins > 0) {
-        if (this.bridgeTargetTs > 0 && Date.now() >= this.bridgeTargetTs - 30000) {
-          await this.lockDefinitiveHrInterval('reconnect-expired', false);
-        } else if (!this.boundaryAlignTimer) {
-          this.scheduleBoundaryAlignment(mins);
-        }
-      }
       return true;
     }
 
@@ -2175,103 +2077,44 @@ class QRingBleService {
       this.isApplyingSensorConfig = true;
       try {
         const isActive = mins > 0;
-        const isPerformance = mins > 0 && mins <= 30;
+        const isPerformance = mins === 30;
         const stepMin = isPerformance ? 30 : 60;
 
         // 1. Read hardware register parameters first via serial queue (0 LEDs)
-        await this.executeSdkCmd(0x16, [0x01], 380);
+        const hrReadInitial = await this.executeSdkCmd(0x16, [0x01], 380);
         await this.executeSdkCmd(0x36, [0x01], 380);
         await this.executeSdkCmd(0x2C, [0x01], 360);
         await this.executeSdkCmd(0x3A, [0x03, 0x01], 320);
 
-        // 2. Program Scheduled Heart Rate (0x16) with automatic `:00` (or `:00/:30`) bridge
-        const now = new Date();
-        const preserveExistingLock =
-          isActive &&
-          !resetCounterToggle &&
-          this.lastProgrammedIntervalMinutes === mins &&
-          this.hardwareConfigStatus.alignedToSlot &&
-          !this.hrBridgeActive &&
-          this.hardwareConfigStatus.hrEnabled === true &&
-          this.hardwareConfigStatus.hrMins === stepMin;
-
+        // 2. Program Scheduled Heart Rate (0x16) strictly to fixed `60m` (Endurance), `30m` (Performance), or `OFF`
         let confirmedHrEnabled = isActive;
         let confirmedHrMins = isActive ? stepMin : 0;
 
+        const alreadyExactOnChip =
+          hrReadInitial &&
+          hrReadInitial.length >= 4 &&
+          (hrReadInitial[0] & 0x80) === 0 &&
+          (hrReadInitial[2] === 1) === isActive &&
+          (!isActive || hrReadInitial[3] === stepMin);
+
         if (!isActive) {
-          this.hrExpectedIntervalMins = 0;
-          this.hrBridgeActive = false;
-          this.needsBoundaryAlign = false;
-          this.bridgeTargetTs = 0;
-          if (this.boundaryAlignTimer) {
-            clearTimeout(this.boundaryAlignTimer);
-            this.boundaryAlignTimer = null;
+          if (!alreadyExactOnChip || force) {
+            const hrOff = await this.writeAndVerifyHeartRateRegister(false, 60);
+            confirmedHrEnabled = hrOff.confirmedEnabled;
+          } else {
+            confirmedHrEnabled = false;
           }
-          if (this.boundaryPreWakeTimer) {
-            clearTimeout(this.boundaryPreWakeTimer);
-            this.boundaryPreWakeTimer = null;
-          }
-          const hrOff = await this.writeAndVerifyHeartRateRegister(false, 60, false);
-          confirmedHrEnabled = hrOff.confirmedEnabled;
           confirmedHrMins = 0;
-        } else if (preserveExistingLock) {
-          this.hrExpectedIntervalMins = stepMin;
+        } else if (alreadyExactOnChip && !force) {
           confirmedHrEnabled = true;
           confirmedHrMins = stepMin;
-        } else if (this.isNearClockBoundary(stepMin, now) || resetCounterToggle) {
-          // Exact `:00` (or `:30` in Performance): lock definitive `60m` / `30m` right now!
-          this.hrExpectedIntervalMins = stepMin;
-          const hrLock = await this.writeAndVerifyHeartRateRegister(true, stepMin, true);
-          this.hrBridgeActive = false;
-          this.needsBoundaryAlign = false;
-          this.bridgeTargetTs = 0;
-          if (this.boundaryAlignTimer) {
-            clearTimeout(this.boundaryAlignTimer);
-            this.boundaryAlignTimer = null;
-          }
-          if (this.boundaryPreWakeTimer) {
-            clearTimeout(this.boundaryPreWakeTimer);
-            this.boundaryPreWakeTimer = null;
-          }
+        } else {
+          const hrLock = await this.writeAndVerifyHeartRateRegister(true, stepMin);
           confirmedHrEnabled = hrLock.confirmedEnabled;
           confirmedHrMins = hrLock.confirmedMins || stepMin;
-        } else {
-          // Mid-hour (e.g. 16h48): program remaining minutes until next `:00` (e.g. 12m -> 17h00),
-          // so the ring stays 100% silent until 17h00, measures at 17h00, and auto-locks 60m via 0x73!
-          const curMin = now.getMinutes();
-          const nextSlotMin = Math.floor(curMin / stepMin) * stepMin + stepMin;
-          const targetDate = new Date(now.getTime());
-          targetDate.setMinutes(nextSlotMin, 0, 0);
-          const remMins = Math.max(1, Math.round((targetDate.getTime() - now.getTime()) / 60000));
-          const minB = Math.max(1, Math.min(30, this.hrMinInterval || 5));
-          const candidateMins = Math.max(minB, Math.min(stepMin, remMins));
-
-          this.hrExpectedIntervalMins = candidateMins;
-          let hrBridge = await this.writeAndVerifyHeartRateRegister(true, candidateMins, true);
-          // If firmware quantized to multiples of minB (e.g. 5m), write clean quantized multiple
-          if (hrBridge.confirmedMins !== candidateMins && candidateMins % minB !== 0) {
-            const quantized = Math.max(minB, Math.min(stepMin, Math.round(remMins / minB) * minB));
-            this.hrExpectedIntervalMins = quantized;
-            hrBridge = await this.writeAndVerifyHeartRateRegister(true, quantized, false);
-          }
-
-          const slotLabel = `${String(targetDate.getHours()).padStart(2, '0')}h${String(targetDate.getMinutes()).padStart(2, '0')}`;
-          this.hrBridgeActive = true;
-          this.needsBoundaryAlign = true;
-          this.bridgeTargetTs = targetDate.getTime();
-          this.hrExpectedIntervalMins = hrBridge.confirmedMins || candidateMins;
-          this.hardwareConfigStatus.alignedToSlot = false;
-          this.hardwareConfigStatus.nextSlotLabel = slotLabel;
-          confirmedHrEnabled = hrBridge.confirmedEnabled;
-          confirmedHrMins = stepMin;
-          this.scheduleBoundaryAlignment(mins);
-          console.log(
-            `[QRing BLE] Bridged HR 0x16 to ${this.hrExpectedIntervalMins}m until ${slotLabel} (then auto-locks ${stepMin}m via 0x73/timer)`
-          );
         }
 
         // 3. Kill Scheduled Stress (0x36 — PressureSettingReq, default 5m green LED!)
-        // CRITICAL: Firmware requires valid [minInterval, interval] bytes when interval support is active!
         if (this.stressMinInterval > 0 || this.stressCurInterval > 0) {
           const minS = Math.max(1, this.stressMinInterval || 5);
           const curS = Math.max(minS, this.stressCurInterval || 60);
@@ -2315,18 +2158,14 @@ class QRingBleService {
         }
 
         // 7. Kill ALL hidden green-LED factory auto-monitors (`RRI`, `Emotion`, `BP`, `Glucose/Lipids/UricAcid`)
-        // 7a. RRI Auto-Measure (0x3A type 0x04 -> subData = [0x04, 0x02, 0x00, 0x00])
         await this.executeSdkCmd(0x3A, [0x04, 0x02, 0x00, 0x00], 300);
-        // 7b. Scheduled Emotion (0x3A type 0x05 -> subData = [0x05, 0x02, 0x00])
         await this.executeSdkCmd(0x3A, [0x05, 0x02, 0x00], 300);
-        // 7c. Scheduled Blood Pressure (0x0C -> BpSettingReq OFF)
         if (this.setTimeSupportBp !== false) {
           const bpRead = await this.executeSdkCmd(0x0C, [0x01], 280);
           if (bpRead && bpRead.length >= 3 && (bpRead[0] & 0x80) === 0 && bpRead[2] === 1) {
             await this.executeSdkCmd(0x0C, [0x02, 0x00, 0x00, 0x00, 23, 59, 60], 300);
           }
         }
-        // 7d. Scheduled Blood Glucose / Lipids / Uric Acid (0x3A types 0x00, 0x01, 0x02)
         if (this.setTimeSupportGlucose !== false) {
           const gluRead = await this.executeSdkCmd(0x3A, [0x00, 0x01], 260);
           if (gluRead && (gluRead[0] & 0x80) === 0) {
@@ -2346,23 +2185,23 @@ class QRingBleService {
           spo2Enabled: spo2Verify && spo2Verify.length >= 3 ? spo2Verify[2] === 1 : wantSpo2,
           hrvEnabled: hrvVerify && hrvVerify.length >= 3 ? hrvVerify[2] === 1 : wantHrv,
           stressEnabled: false,
-          alignedToSlot: isActive && !this.hrBridgeActive,
-          nextSlotLabel: this.hrBridgeActive ? this.hardwareConfigStatus.nextSlotLabel : null,
+          alignedToSlot: isActive && confirmedHrMins === stepMin,
+          nextSlotLabel: null,
           verifiedAt: Date.now(),
         };
         this.emitHardwareConfig();
         this.persistProgrammedSchedule(mins);
 
         console.log(
-          `[QRing BLE] QCBandSDK v20 applied (${isPerformance ? 'Performance 30m' : isActive ? 'Endurance 1h' : 'Pause'}): ` +
-            `HR=${confirmedHrEnabled ? `${this.hrExpectedIntervalMins}m(target=${stepMin}m)` : 'OFF'}, ` +
+          `[Aurel BLE] QCBandSDK v21 applied (${isPerformance ? 'Performance 30m' : isActive ? 'Endurance 60m' : 'Pause'}): ` +
+            `HR=${confirmedHrEnabled ? `${confirmedHrMins}m` : 'OFF'}, ` +
             `SpO2=${this.hardwareConfigStatus.spo2Enabled ? 'ON' : 'OFF'}, ` +
             `HRV=${this.hardwareConfigStatus.hrvEnabled ? 'ON' : 'OFF'}, ` +
             `Stress=OFF, RRI=OFF, Emotion=OFF, Temp=${wantTemp ? `${tempTargetMins}m` : 'OFF'}`
         );
         return true;
       } catch (err) {
-        console.warn('[QRing BLE] setAllSensorIntervals error:', err);
+        console.warn('[Aurel BLE] setAllSensorIntervals error:', err);
         return false;
       } finally {
         this.isApplyingSensorConfig = false;
@@ -2375,69 +2214,6 @@ class QRingBleService {
 
   public async setHeartRateInterval(minutes?: number): Promise<boolean> {
     return this.setAllSensorIntervals(minutes);
-  }
-
-  private isNearClockBoundary(intervalMins: number, now: Date = new Date()): boolean {
-    if (intervalMins <= 0) return true;
-    const stepMin = intervalMins >= 60 ? 60 : 30;
-    const totalSecInStep = stepMin * 60;
-    const modSec = (now.getMinutes() % stepMin) * 60 + now.getSeconds();
-    // Accept 0..75s right after :00:00 (covers ~20s optical HR acquisition before 0x73 push) or <=10s before :00:00
-    return modSec <= 75 || totalSecInStep - modSec <= 10;
-  }
-
-  private scheduleBoundaryAlignment(intervalMins: number): void {
-    if (this.boundaryAlignTimer) {
-      clearTimeout(this.boundaryAlignTimer);
-      this.boundaryAlignTimer = null;
-    }
-    if (this.boundaryPreWakeTimer) {
-      clearTimeout(this.boundaryPreWakeTimer);
-      this.boundaryPreWakeTimer = null;
-    }
-    if (intervalMins <= 0) return;
-
-    const stepMin = intervalMins >= 60 ? 60 : 30;
-    const now = new Date();
-    if (this.isNearClockBoundary(stepMin, now)) {
-      if (this.isConnected() && (this.needsBoundaryAlign || this.hrBridgeActive)) {
-        this.lockDefinitiveHrInterval('boundary-immediate', true).catch(() => {});
-      }
-      return;
-    }
-
-    const currentMin = now.getMinutes();
-    const nextSlotMin = Math.floor(currentMin / stepMin) * stepMin + stepMin;
-    const target = new Date(now.getTime());
-    target.setMinutes(nextSlotMin, 0, 200);
-    const delayMs = Math.max(1500, target.getTime() - now.getTime());
-
-    const slotLabel = `${String(target.getHours()).padStart(2, '0')}h${String(target.getMinutes()).padStart(2, '0')}`;
-    this.hardwareConfigStatus.alignedToSlot = false;
-    this.hardwareConfigStatus.nextSlotLabel = slotLabel;
-    this.emitHardwareConfig();
-
-    if (delayMs > 7500) {
-      this.boundaryPreWakeTimer = setTimeout(() => {
-        this.boundaryPreWakeTimer = null;
-        if (!this.isConnected() && (this.needsBoundaryAlign || this.hrBridgeActive) && this.configuredIntervalMinutes === intervalMins) {
-          this.attemptSilentReconnect(true).catch(() => {});
-        }
-      }, delayMs - 6000);
-    }
-
-    this.boundaryAlignTimer = setTimeout(async () => {
-      this.boundaryAlignTimer = null;
-      if ((!this.needsBoundaryAlign && !this.hrBridgeActive) || this.configuredIntervalMinutes !== intervalMins) return;
-      if (!this.isConnected()) {
-        const reconnected = await this.attemptSilentReconnect(true).catch(() => false);
-        if (!reconnected || !this.isConnected()) {
-          this.scheduleBoundaryAlignment(intervalMins);
-          return;
-        }
-      }
-      await this.lockDefinitiveHrInterval(`timer-${slotLabel}`, true);
-    }, delayMs);
   }
 
   /**
@@ -2500,7 +2276,7 @@ class QRingBleService {
 
   public async requestHeartRateLog(waitForCompletion = false, dayOffset = 0): Promise<boolean> {
     this.requestedHrDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
-    console.log(`[QRing BLE] Requesting full-day 30-min heart rate logs (Command 21 / 0x15, dayOffset=${this.requestedHrDayOffset})...`);
+    console.log(`[Aurel BLE] Requesting full-day 30-min heart rate logs (Command 21 / 0x15, dayOffset=${this.requestedHrDayOffset})...`);
     this.hrLogReadings = [];
     this.hrLogFramesExpected = 0;
 
@@ -2567,7 +2343,7 @@ class QRingBleService {
       const reconnected = await this.attemptSilentReconnect(false);
       if (!reconnected || !this.isConnected()) return false;
     }
-    console.log('[QRing BLE] Requesting steps & activity data (Command 67 / 0x43 and 0x07, dayOffset:', dayOffset, ')...');
+    console.log('[Aurel BLE] Requesting steps & activity data (Command 67 / 0x43 and 0x07, dayOffset:', dayOffset, ')...');
     this.requestedStepsDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
     this.stepsQuarterSlots = new Array(96).fill(0);
     this.stepsDetailCalSlots = new Array(96).fill(0);
@@ -2616,7 +2392,7 @@ class QRingBleService {
    * Request sleep logs via Big Data protocol (0xBC 0x27) and Command 68 (0x44, dayOffset=0 only)
    */
   public async requestSleepData(): Promise<boolean> {
-    console.log('[QRing BLE] Requesting Sleep records (BigData 0xBC 0x27 & Command 0x44 dayOffset=0)...');
+    console.log('[Aurel BLE] Requesting Sleep records (BigData 0xBC 0x27 & Command 0x44 dayOffset=0)...');
 
     // 1. Big Data V2 Sleep query (Gadgetbridge YawellRingDeviceSupport verbatim: [0xBC, 0x27, 0x01, 0x00, 0xFF, 0x00, 0xFF])
     if (this.hasBigDataService && this.activeBigDataRxUuid) {
@@ -2640,7 +2416,7 @@ class QRingBleService {
    * Request stored SpO2 history via Big Data protocol (0xBC 0x2A, 0 LEDs)
    */
   public async requestSpo2Data(): Promise<boolean> {
-    console.log('[QRing BLE] Requesting stored SpO2 history from ring memory (BigData 0xBC 0x2A, 0 LEDs)...');
+    console.log('[Aurel BLE] Requesting stored SpO2 history from ring memory (BigData 0xBC 0x2A, 0 LEDs)...');
     if (this.hasBigDataService && this.activeBigDataRxUuid) {
       // Gadgetbridge YawellRingDeviceSupport verbatim: { 0xBC, 0x2A, 0x01, 0x00, 0xFF, 0x00, 0xFF }
       await this.writeBigDataBytes([0xBC, 0x2A, 0x01, 0x00, 0xFF, 0x00, 0xFF]);
@@ -2701,7 +2477,7 @@ class QRingBleService {
    */
   public async requestHrvLog(dayOffset = 0, waitForCompletion = false): Promise<boolean> {
     this.requestedHrvDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
-    console.log(`[QRing BLE] Requesting stored 30-min HRV (VRC) history (Command 0x39, dayOffset=${this.requestedHrvDayOffset}, 0 LEDs)...`);
+    console.log(`[Aurel BLE] Requesting stored 30-min HRV (VRC) history (Command 0x39, dayOffset=${this.requestedHrvDayOffset}, 0 LEDs)...`);
     const waitP = waitForCompletion ? this.waitForHrvCompletion(700) : null;
     const pkt = this.makePacket(0x39, [this.requestedHrvDayOffset & 0xFF]);
     const ok = await this.writeBytes(pkt);
@@ -2717,7 +2493,7 @@ class QRingBleService {
    */
   public async requestStressLog(dayOffset = 0, waitForCompletion = false): Promise<boolean> {
     this.requestedStressDayOffset = Math.max(0, Math.min(6, Math.round(dayOffset)));
-    console.log(`[QRing BLE] Requesting stored 30-min Stress history (Command 0x37, dayOffset=${this.requestedStressDayOffset}, 0 LEDs)...`);
+    console.log(`[Aurel BLE] Requesting stored 30-min Stress history (Command 0x37, dayOffset=${this.requestedStressDayOffset}, 0 LEDs)...`);
     const waitP = waitForCompletion ? this.waitForStressCompletion(700) : null;
     const pkt = this.makePacket(0x37, [this.requestedStressDayOffset & 0xFF]);
     const ok = await this.writeBytes(pkt);
@@ -2732,7 +2508,7 @@ class QRingBleService {
    * Request stored Skin Temperature history from ring flash memory (BigData 0xBC 0x25, 0x26, 0x74)
    */
   public async requestTemperatureData(): Promise<boolean> {
-    console.log('[QRing BLE] Requesting stored Skin Temperature history (BigData 0xBC 0x25 - 0 LEDs)...');
+    console.log('[Aurel BLE] Requesting stored Skin Temperature history (BigData 0xBC 0x25 - 0 LEDs)...');
     if (this.hasBigDataService && this.activeBigDataRxUuid) {
       await this.writeBigDataBytes([0xBC, 0x25, 0x01, 0x00, 0xFF, 0x00, 0xFF]);
     } else {
@@ -2757,7 +2533,7 @@ class QRingBleService {
       );
       return true;
     } catch (e) {
-      console.warn('[QRing BLE] writeBigDataBytes notice:', e);
+      console.warn('[Aurel BLE] writeBigDataBytes notice:', e);
       return false;
     }
   }
@@ -2843,7 +2619,7 @@ class QRingBleService {
       const maxBpm = Math.max(...effectivePulses);
       const restingBpm = Math.round(effectivePulses.reduce((a, b) => a + b, 0) / effectivePulses.length);
       console.log(
-        `[QRing BLE] Finalized Heart Rate Log (rawLen=${rawLen}, slotMin=${slotMin}, currentSlot=${currentSlot} at ${now.getHours()}h${now.getMinutes()}): latest=${latestBpm} bpm, resting=${restingBpm} bpm, min=${minBpm}, max=${maxBpm}`
+        `[Aurel BLE] Finalized Heart Rate Log (rawLen=${rawLen}, slotMin=${slotMin}, currentSlot=${currentSlot} at ${now.getHours()}h${now.getMinutes()}): latest=${latestBpm} bpm, resting=${restingBpm} bpm, min=${minBpm}, max=${maxBpm}`
       );
 
       // Enregistrer dans l'activité les heures réelles où la bague a mesuré le BPM
@@ -2934,7 +2710,7 @@ class QRingBleService {
       const distKm = distSum > 0
         ? parseFloat((distSum / 1000).toFixed(2))
         : undefined;
-      console.log(`[QRing BLE] Finalized 0x43 Hourly Steps Log (daysAgo=${this.requestedStepsDayOffset}): total=${total}`);
+      console.log(`[Aurel BLE] Finalized 0x43 Hourly Steps Log (daysAgo=${this.requestedStepsDayOffset}): total=${total}`);
       this.notify({
         daysAgo: this.requestedStepsDayOffset,
         stepsHourly: hourly,
@@ -2974,7 +2750,7 @@ class QRingBleService {
     const stressMin = Math.min(...valid);
     const stressMax = Math.max(...valid);
     console.log(
-      `[QRing BLE] Finalized 30-min Stress Log (0x37, daysAgo=${daysAgo}): latest=${latestStress}, avg=${stressAvg}, min=${stressMin}, max=${stressMax}`
+      `[Aurel BLE] Finalized 30-min Stress Log (0x37, daysAgo=${daysAgo}): latest=${latestStress}, avg=${stressAvg}, min=${stressMin}, max=${stressMax}`
     );
     const dateKey = this.getTodayDateKey(targetDate);
     const stressEvents: RingMeasureEvent[] = [];
@@ -3029,7 +2805,7 @@ class QRingBleService {
     }
 
     const latestHrv = valid[valid.length - 1];
-    console.log(`[QRing BLE] Finalized 30-min HRV Log (0x39, daysAgo=${daysAgo}): latest=${latestHrv} ms (${valid.length} points)`);
+    console.log(`[Aurel BLE] Finalized 30-min HRV Log (0x39, daysAgo=${daysAgo}): latest=${latestHrv} ms (${valid.length} points)`);
     const dateKey = this.getTodayDateKey(targetDate);
     const hrvEvents: RingMeasureEvent[] = [];
     clamped.forEach((v, slotIdx) => {
@@ -3066,7 +2842,7 @@ class QRingBleService {
     if (!dataView || dataView.byteLength === 0) return;
     const chunk = Array.from(new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength));
     const hex = chunk.map((b) => b.toString(16).padStart(2, '0')).join('');
-    console.log('[QRing BLE BIGDATA RECV]', hex);
+    console.log('[Aurel BLE BIGDATA RECV]', hex);
     if (chunk[0] === 0xBC) {
       this.pushBleLog('RX', this.describeBlePacket('RX', chunk), chunk);
     }
@@ -3230,7 +3006,7 @@ class QRingBleService {
                   if (oEnd > oStart) overlapMs += oEnd - oStart;
                 }
                 if (overlapMs / sleepSpan >= 0.4) {
-                  console.log(`[QRing BLE] Ignoring sleep block overlapping charging dock (${b.normStart}->${b.normEnd}m, overlap=${Math.round((overlapMs / sleepSpan) * 100)}%).`);
+                  console.log(`[Aurel BLE] Ignoring sleep block overlapping charging dock (${b.normStart}->${b.normEnd}m, overlap=${Math.round((overlapMs / sleepSpan) * 100)}%).`);
                   return true;
                 }
               }
@@ -3253,11 +3029,11 @@ class QRingBleService {
                   }
                 }
                 if (totalSlots >= 2 && validHrCount === 0) {
-                  console.log(`[QRing BLE] Ignoring ring-off sleep block (${b.normStart}->${b.normEnd}m, 0/${totalSlots} valid HR slots).`);
+                  console.log(`[Aurel BLE] Ignoring ring-off sleep block (${b.normStart}->${b.normEnd}m, 0/${totalSlots} valid HR slots).`);
                   return true;
                 }
                 if (totalSlots >= 6 && validHrCount / totalSlots < 0.25) {
-                  console.log(`[QRing BLE] Ignoring sparse ring-off sleep block (${b.normStart}->${b.normEnd}m, ${validHrCount}/${totalSlots} valid HR slots).`);
+                  console.log(`[Aurel BLE] Ignoring sparse ring-off sleep block (${b.normStart}->${b.normEnd}m, ${validHrCount}/${totalSlots} valid HR slots).`);
                   return true;
                 }
               }
@@ -3266,7 +3042,7 @@ class QRingBleService {
 
           // 3. Even without HR slots, a purely daytime (10:00 -> 20:30) >2h block is ring-off, never nocturnal sleep
           if (b.normStart >= 600 && b.normEnd <= 1230 && dur > 120) {
-            console.log(`[QRing BLE] Ignoring long purely daytime block (${b.normStart}->${b.normEnd}m, ${dur}m) as ring-off.`);
+            console.log(`[Aurel BLE] Ignoring long purely daytime block (${b.normStart}->${b.normEnd}m, ${dur}m) as ring-off.`);
             return true;
           }
           return false;
@@ -3369,7 +3145,7 @@ class QRingBleService {
             const clockEnd = ((realEndNorm % 1440) + 1440) % 1440;
             const physioSleepMin = totalDeep + totalRem + totalLight + totalAwake;
             if (Math.abs(clockEnd - nowMin) <= 3 && physioSleepMin >= 60 && (earliestStart + physioSleepMin) < nowMin - 10) {
-              console.log(`[QRing BLE] Sleep end was dragged to app sync time (${clockEnd} min). Corrected to physiological wake-up: ${earliestStart + physioSleepMin} min`);
+              console.log(`[Aurel BLE] Sleep end was dragged to app sync time (${clockEnd} min). Corrected to physiological wake-up: ${earliestStart + physioSleepMin} min`);
               realEndNorm = earliestStart + physioSleepMin;
             }
           }
@@ -3387,13 +3163,13 @@ class QRingBleService {
               const nowMin = now.getHours() * 60 + now.getMinutes();
               if (nowMin < 360) {
                 console.warn(
-                  `[QRing BLE] Middle of the night (${nowMin} min < 6h00). Premature night sleep ignored for today.`
+                  `[Aurel BLE] Middle of the night (${nowMin} min < 6h00). Premature night sleep ignored for today.`
                 );
                 continue;
               }
               if (endClockMin > nowMin && (realEndNorm > 0 || nowMin < 720)) {
                 console.warn(
-                  `[QRing BLE] Sleep end (${endClockMin} min) is in the future compared to now (${nowMin} min). Ignored for today.`
+                  `[Aurel BLE] Sleep end (${endClockMin} min) is in the future compared to now (${nowMin} min). Ignored for today.`
                 );
                 continue;
               }
@@ -3413,7 +3189,7 @@ class QRingBleService {
             );
 
             console.log(
-              `[QRing BLE] Parsed BigData 0x27 Sleep (daysAgo=${dAgo}, nightBlocks=${nightBlocks.length}, naps=${dayNaps.length}): total=${finalTotalMin}min (${Math.floor(finalTotalMin / 60)}h${String(finalTotalMin % 60).padStart(2, '0')}m), score=${sleepScore}, start=${startClockMin}, end=${endClockMin}`
+              `[Aurel BLE] Parsed BigData 0x27 Sleep (daysAgo=${dAgo}, nightBlocks=${nightBlocks.length}, naps=${dayNaps.length}): total=${finalTotalMin}min (${Math.floor(finalTotalMin / 60)}h${String(finalTotalMin % 60).padStart(2, '0')}m), score=${sleepScore}, start=${startClockMin}, end=${endClockMin}`
             );
 
             this.notify({
@@ -3432,7 +3208,7 @@ class QRingBleService {
           }
         } else if (dayNaps.length > 0) {
           // Journée avec uniquement une sieste détectée (bague non portée la nuit)
-          console.log(`[QRing BLE] Parsed BigData 0x27 Day Nap only (daysAgo=${dAgo}, naps=${dayNaps.length})`);
+          console.log(`[Aurel BLE] Parsed BigData 0x27 Day Nap only (daysAgo=${dAgo}, naps=${dayNaps.length})`);
           this.notify({
             daysAgo: dAgo,
             naps: dayNaps,
@@ -3500,7 +3276,7 @@ class QRingBleService {
             this.upsertMeasureEvents(spo2Events);
           }
           console.log(
-            `[QRing BLE] Parsed BigData SpO2 (0x2A, daysAgo=${daysAgo}): latest=${latestSpo2}%, min=${minSpo2 <= 100 ? minSpo2 : latestSpo2}%, max=${maxSpo2 >= 70 ? maxSpo2 : latestSpo2}%`
+            `[Aurel BLE] Parsed BigData SpO2 (0x2A, daysAgo=${daysAgo}): latest=${latestSpo2}%, min=${minSpo2 <= 100 ? minSpo2 : latestSpo2}%, max=${maxSpo2 >= 70 ? maxSpo2 : latestSpo2}%`
           );
           this.notify({
             daysAgo,
@@ -3565,7 +3341,7 @@ class QRingBleService {
           }
         }
         if (dayLatestTemp >= 30 && dayLatestTemp <= 42) {
-          console.log(`[QRing BLE] Parsed BigData Skin Temp (daysAgo=${daysAgo}): ${dayLatestTemp}°C (${tempLog.filter((v) => v > 0).length} slots)`);
+          console.log(`[Aurel BLE] Parsed BigData Skin Temp (daysAgo=${daysAgo}): ${dayLatestTemp}°C (${tempLog.filter((v) => v > 0).length} slots)`);
           this.notify({
             daysAgo,
             skinTemp: dayLatestTemp,
@@ -3592,7 +3368,7 @@ class QRingBleService {
    */
   public async syncAllRingData(force: boolean = false): Promise<boolean> {
     if (!this.isConnected()) {
-      console.warn('[QRing BLE] Cannot sync: ring is not connected.');
+      console.warn('[Aurel BLE] Cannot sync: ring is not connected.');
       return false;
     }
     if (this.activeSyncPromise) {
@@ -3607,7 +3383,7 @@ class QRingBleService {
 
     this.isSyncing = true;
     this.lastPeriodicSyncTime = Date.now();
-    console.log('[QRing BLE] === Starting Official QCBandSDK Serial Batch Sync ===');
+    console.log('[Aurel BLE] === Starting Official QCBandSDK Serial Batch Sync ===');
 
     this.activeSyncPromise = (async () => {
       try {
@@ -3684,10 +3460,10 @@ class QRingBleService {
           }
         } catch (_) {}
 
-        console.log('[QRing BLE] === Official QCBandSDK Serial Batch Sync Completed ===');
+        console.log('[Aurel BLE] === Official QCBandSDK Serial Batch Sync Completed ===');
         return true;
       } catch (e) {
-        console.error('[QRing BLE] Sync error:', e);
+        console.error('[Aurel BLE] Sync error:', e);
         return false;
       } finally {
         this.isSyncing = false;
@@ -3741,7 +3517,7 @@ class QRingBleService {
    */
   public async sendBatteryRequest() {
     await this.executeSdkCmd(0x03, [0x00], 350);
-    console.log('[QRing BLE] Sent Official Battery Request (Opcode 0x03)');
+    console.log('[Aurel BLE] Sent Official Battery Request (Opcode 0x03)');
   }
 
   public isSyncingNow(): boolean {
@@ -3782,10 +3558,10 @@ class QRingBleService {
     }
 
     if (!this.isConnected()) {
-      console.warn('[QRing BLE] Ring not connected on live measure request. Running fast reconnect...');
+      console.warn('[Aurel BLE] Ring not connected on live measure request. Running fast reconnect...');
       const reconnected = await this.attemptSilentReconnect(true);
       if (!reconnected || !this.isConnected()) {
-        console.warn('[QRing BLE] Auto-reconnect failed. Ring cannot illuminate LEDs.');
+        console.warn('[Aurel BLE] Auto-reconnect failed. Ring cannot illuminate LEDs.');
         this.activeLiveDataType = null;
         this.isRealTimeHrActive = false;
         return false;
@@ -3915,27 +3691,27 @@ class QRingBleService {
   }
 
   public async startRealTimeHeartRate(): Promise<boolean> {
-    console.log('[QRing BLE] Starting live optical PPG Heart Rate measurement...');
+    console.log('[Aurel BLE] Starting live optical PPG Heart Rate measurement...');
     return await this.startLiveStream(0x01, [], []);
   }
 
   public async stopRealTimeHeartRate(): Promise<boolean> {
-    console.log('[QRing BLE] Stopping live optical PPG Heart Rate measurement...');
+    console.log('[Aurel BLE] Stopping live optical PPG Heart Rate measurement...');
     return await this.stopLiveStream(0x01, []);
   }
 
   public async startRealTimeBloodOxygen(): Promise<boolean> {
-    console.log('[QRing BLE] Starting live optical SpO2 measurement (RED+IR LED)...');
+    console.log('[Aurel BLE] Starting live optical SpO2 measurement (RED+IR LED)...');
     return await this.startLiveStream(0x03);
   }
 
   public async stopRealTimeBloodOxygen(): Promise<boolean> {
-    console.log('[QRing BLE] Stopping live optical SpO2 measurement...');
+    console.log('[Aurel BLE] Stopping live optical SpO2 measurement...');
     return await this.stopLiveStream(0x03);
   }
 
   public async startRealTimeHrv(): Promise<boolean> {
-    console.log('[QRing BLE] Starting live optical HRV measurement...');
+    console.log('[Aurel BLE] Starting live optical HRV measurement...');
     if (this.hrvLiveFallbackTimer) {
       clearTimeout(this.hrvLiveFallbackTimer);
       this.hrvLiveFallbackTimer = null;
@@ -3951,7 +3727,7 @@ class QRingBleService {
       this.hrvLiveFallbackTimer = setTimeout(async () => {
         this.hrvLiveFallbackTimer = null;
         if (this.activeLiveDataType === 0x0A && !this.hrvLiveNativeReceived && this.isConnected()) {
-          console.log('[QRing BLE] Native 0x69 0x0A silent — switching to optical PPG R-R RMSSD fallback...');
+          console.log('[Aurel BLE] Native 0x69 0x0A silent — switching to optical PPG R-R RMSSD fallback...');
           this.hrvLiveFallbackActive = true;
           await this.startLiveStream(0x01, [], [this.makePacket(0x1E, [0x01])]);
         }
@@ -3961,7 +3737,7 @@ class QRingBleService {
   }
 
   public async stopRealTimeHrv(): Promise<boolean> {
-    console.log('[QRing BLE] Stopping live optical HRV measurement...');
+    console.log('[Aurel BLE] Stopping live optical HRV measurement...');
     if (this.hrvLiveFallbackTimer) {
       clearTimeout(this.hrvLiveFallbackTimer);
       this.hrvLiveFallbackTimer = null;
@@ -3980,12 +3756,12 @@ class QRingBleService {
   }
 
   public async startRealTimeTemperature(): Promise<boolean> {
-    console.log('[QRing BLE] Starting live skin temperature measurement (0x69 type 0x05)...');
+    console.log('[Aurel BLE] Starting live skin temperature measurement (0x69 type 0x05)...');
     return await this.startLiveStream(0x05);
   }
 
   public async stopRealTimeTemperature(): Promise<boolean> {
-    console.log('[QRing BLE] Stopping live skin temperature measurement...');
+    console.log('[Aurel BLE] Stopping live skin temperature measurement...');
     return await this.stopLiveStream(0x05);
   }
 
@@ -4039,7 +3815,7 @@ class QRingBleService {
 
       return true;
     } catch (e) {
-      console.warn('[QRing BLE] flashRingBeacon error:', e);
+      console.warn('[Aurel BLE] flashRingBeacon error:', e);
       return false;
     }
   }
@@ -4134,7 +3910,7 @@ class QRingBleService {
         });
         startedCapacitorScan = true;
       } catch (e) {
-        console.warn('[QRing BLE Radar] Capacitor LE scan fallback error:', e);
+        console.warn('[Aurel BLE Radar] Capacitor LE scan fallback error:', e);
       }
     }
 
@@ -4244,7 +4020,7 @@ class QRingBleService {
         }
       }
     } catch (e) {
-      console.warn('[QRing BLE] Write bytes error:', e);
+      console.warn('[Aurel BLE] Write bytes error:', e);
     }
     return false;
   }
@@ -4261,7 +4037,7 @@ class QRingBleService {
     const hex = rawBytes
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
-    console.log('[QRing BLE RECV]', hex);
+    console.log('[Aurel BLE RECV]', hex);
     this.pushBleLog('RX', this.describeBlePacket('RX', rawBytes), rawBytes);
     this.resolveSdkWaiter(rawBytes);
 
@@ -4286,7 +4062,7 @@ class QRingBleService {
     if (header === 0x0C && len >= 3) {
       const action = dataView.getUint8(1);
       if (action === 0x01 && dataView.getUint8(2) === 1 && !this.isApplyingSensorConfig) {
-        console.warn('[QRing BLE] Scheduled Blood Pressure (0x0C) was ON — disabling via QCBandSDK BpSettingReq...');
+        console.warn('[Aurel BLE] Scheduled Blood Pressure (0x0C) was ON — disabling via QCBandSDK BpSettingReq...');
         this.executeSdkCmd(0x0C, [0x02, 0x00, 0x00, 0x00, 23, 59, 60], 300).catch(() => {});
       }
       return;
@@ -4305,14 +4081,14 @@ class QRingBleService {
           // RRI Auto-Measure (raw[4] === 1 in BloodSugarLipidsSettingRsp!)
           const rriEnabled = len >= 5 && dataView.getUint8(4) === 1;
           if (rriEnabled && !this.isApplyingSensorConfig) {
-            console.warn('[QRing BLE] RRI Auto-Measure (0x3A-04) was ON — disabling green LED loop!');
+            console.warn('[Aurel BLE] RRI Auto-Measure (0x3A-04) was ON — disabling green LED loop!');
             this.executeSdkCmd(0x3A, [0x04, 0x02, 0x00, 0x00], 300).catch(() => {});
           }
         } else if (infoType === 0x05) {
           // Scheduled Emotion (raw[3] === 1)
           const emotionEnabled = dataView.getUint8(3) === 1;
           if (emotionEnabled && !this.isApplyingSensorConfig) {
-            console.warn('[QRing BLE] Scheduled Emotion (0x3A-05) was ON — disabling green LED loop!');
+            console.warn('[Aurel BLE] Scheduled Emotion (0x3A-05) was ON — disabling green LED loop!');
             this.executeSdkCmd(0x3A, [0x05, 0x02, 0x00], 300).catch(() => {});
           }
         } else if (infoType === 0x00 || infoType === 0x01 || infoType === 0x02) {
@@ -4345,7 +4121,7 @@ class QRingBleService {
       }
 
       if (realBat !== null) {
-        console.log('[QRing BLE] Real Battery Level Received from Ring:', realBat, '% charging:', isCharging, '(b1:', b1, 'b2:', b2, ')');
+        console.log('[Aurel BLE] Real Battery Level Received from Ring:', realBat, '% charging:', isCharging, '(b1:', b1, 'b2:', b2, ')');
         this.notify({ batteryPct: realBat, isCharging, isConnected: true });
         return;
       }
@@ -4375,29 +4151,30 @@ class QRingBleService {
         }
 
         const isEnabled = enabledByte === 1;
-        const stepMin = this.configuredIntervalMinutes > 0 && this.configuredIntervalMinutes <= 30 ? 30 : 60;
-        const displayMins = this.hrBridgeActive ? stepMin : (intervalMins > 0 ? intervalMins : stepMin);
+        const stepMin = this.configuredIntervalMinutes === 30 ? 30 : 60;
+        const displayMins = intervalMins > 0 ? intervalMins : stepMin;
         console.log(
-          `[QRing BLE] HeartRateSettingRsp (0x16): enabled=${isEnabled}, interval=${intervalMins}m, min=${this.hrMinInterval}m, mainSwitch=${this.hrMainSwitch}`
+          `[Aurel BLE] HeartRateSettingRsp (0x16): enabled=${isEnabled}, interval=${intervalMins}m, min=${this.hrMinInterval}m, mainSwitch=${this.hrMainSwitch}`
         );
 
         this.hardwareConfigStatus = {
           ...this.hardwareConfigStatus,
           hrEnabled: isEnabled,
           hrMins: isEnabled ? displayMins : 0,
+          alignedToSlot: isEnabled && displayMins === stepMin,
+          nextSlotLabel: null,
           verifiedAt: Date.now(),
         };
         this.emitHardwareConfig();
 
         if (!this.isApplyingSensorConfig) {
           const wantOn = this.configuredIntervalMinutes > 0;
-          const expectedMins = this.hrBridgeActive ? this.hrExpectedIntervalMins : stepMin;
-          const minsMismatch = wantOn && intervalMins > 0 && intervalMins !== expectedMins;
+          const minsMismatch = wantOn && intervalMins > 0 && intervalMins !== stepMin;
           const mismatch = isEnabled !== wantOn || minsMismatch;
           if (mismatch && Date.now() - this.lastIntervalFixAt > 12000) {
             this.lastIntervalFixAt = Date.now();
             console.warn(
-              `[QRing BLE] Hardware HR mismatch (ring=${isEnabled ? `${intervalMins}m` : 'OFF'}, expected=${wantOn ? `${expectedMins}m` : 'OFF'}). Re-applying QCBandSDK...`
+              `[Aurel BLE] Hardware HR mismatch (ring=${isEnabled ? `${intervalMins}m` : 'OFF'}, expected=${wantOn ? `${stepMin}m` : 'OFF'}). Re-applying QCBandSDK...`
             );
             this.setAllSensorIntervals(this.configuredIntervalMinutes, true).catch(() => {});
           }
@@ -4428,7 +4205,7 @@ class QRingBleService {
       }
 
       console.log(
-        `[QRing BLE] ${sensorName}SettingRsp (0x${header.toString(16)}): enabled=${isEnabled}` +
+        `[Aurel BLE] ${sensorName}SettingRsp (0x${header.toString(16)}): enabled=${isEnabled}` +
           (isStress ? `, min=${this.stressMinInterval}m, int=${this.stressCurInterval}m` : '')
       );
 
@@ -4444,7 +4221,7 @@ class QRingBleService {
         const expectedOn = (isSpo2 || isHrv) ? isPerformance : false;
         if (isEnabled !== expectedOn && Date.now() - this.lastSecondaryFixAt > 5000) {
           this.lastSecondaryFixAt = Date.now();
-          console.warn(`[QRing BLE] ${sensorName} mismatch (ring=${isEnabled ? 'ON' : 'OFF'}, expected=${expectedOn ? 'ON' : 'OFF'}). Enforcing QCBandSDK...`);
+          console.warn(`[Aurel BLE] ${sensorName} mismatch (ring=${isEnabled ? 'ON' : 'OFF'}, expected=${expectedOn ? 'ON' : 'OFF'}). Enforcing QCBandSDK...`);
           if (isStress) {
             const minS = Math.max(1, this.stressMinInterval || 5);
             const curS = Math.max(minS, this.stressCurInterval || 60);
@@ -4471,7 +4248,7 @@ class QRingBleService {
       if (len >= 2) {
         const index = dataView.getUint8(1);
         if (index === 255) {
-          console.log('[QRing BLE] Command 21 (0x15) NoData / EndOfLog');
+          console.log('[Aurel BLE] Command 21 (0x15) NoData / EndOfLog');
           this.finalizeHeartRateLog();
           return;
         }
@@ -4480,7 +4257,7 @@ class QRingBleService {
           const range = len >= 4 ? dataView.getUint8(3) : 5;
           this.hrLogRangeMinutes = range >= 1 && range <= 60 ? range : 5;
           this.hrLogReadings = [];
-          console.log('[QRing BLE] Command 21 start of log, expected frames:', this.hrLogFramesExpected);
+          console.log('[Aurel BLE] Command 21 start of log, expected frames:', this.hrLogFramesExpected);
           return;
         }
 
@@ -4519,7 +4296,7 @@ class QRingBleService {
     // Only use as fallback if BigData 0xBC 0x27 has not already supplied multi-block sleep for today
     if (header === 68 || header === 0x44) {
       if (len >= 6 && !this.hasBigDataSleepToday) {
-        console.log('[QRing BLE] Command 68 (0x44) Sleep log packet received');
+        console.log('[Aurel BLE] Command 68 (0x44) Sleep log packet received');
         const now = new Date();
         const nowMin = now.getHours() * 60 + now.getMinutes();
         if (nowMin < 360) {
@@ -4531,7 +4308,7 @@ class QRingBleService {
         const totalMin = (b4 << 8) | b5;
         if (totalMin >= 90 && totalMin <= 900 && totalMin <= nowMin + 120) {
           const hours = parseFloat((totalMin / 60).toFixed(4));
-          console.log('[QRing BLE] Command 68 parsed sleep duration:', hours, 'hours (', totalMin, 'min )');
+          console.log('[Aurel BLE] Command 68 parsed sleep duration:', hours, 'hours (', totalMin, 'min )');
           this.notify({ daysAgo: 0, sleepHours: hours, isConnected: true });
           return;
         }
@@ -4572,7 +4349,7 @@ class QRingBleService {
           );
           if (pktDaysAgo !== null && pktDaysAgo !== this.requestedStepsDayOffset) {
             console.log(
-              `[QRing BLE] Cmd 0x43 ignoring stale-day slot: pktDaysAgo=${pktDaysAgo}, requested=${this.requestedStepsDayOffset}`
+              `[Aurel BLE] Cmd 0x43 ignoring stale-day slot: pktDaysAgo=${pktDaysAgo}, requested=${this.requestedStepsDayOffset}`
             );
             return;
           }
@@ -4593,7 +4370,7 @@ class QRingBleService {
             this.stepsDetailDebounceTimer = setTimeout(() => this.finalizeStepsDetailLog(), 260);
           }
           if (st > 0 || cal > 0) {
-            console.log('[QRing BLE] Cmd 0x43 Activity detail: j-', this.requestedStepsDayOffset, 'slot=', timeIndex, 'steps:', st, 'cal:', cal, 'dist:', dist);
+            console.log('[Aurel BLE] Cmd 0x43 Activity detail: j-', this.requestedStepsDayOffset, 'slot=', timeIndex, 'steps:', st, 'cal:', cal, 'dist:', dist);
           }
         }
       }
@@ -4761,7 +4538,7 @@ class QRingBleService {
             const resolvedSteps =
               effectiveDaysAgo === 0 && detail43Sum > steps ? detail43Sum : steps;
             console.log(
-              '[QRing BLE] Cmd 0x07 (sub-packet 0) authoritative activity: j-',
+              '[Aurel BLE] Cmd 0x07 (sub-packet 0) authoritative activity: j-',
               effectiveDaysAgo,
               'dateBytes:',
               [b2, b3, b4, b5].map((x) => x.toString(16).padStart(2, '0')).join(' '),
@@ -4802,7 +4579,7 @@ class QRingBleService {
               : undefined;
 
           if ((distMeters >= 0 && distMeters <= 150000 && distKm > 0) || realSleepHours !== undefined) {
-            console.log('[QRing BLE] Cmd 0x07 (sub-packet 1) Big-Endian distance km:', distKm, 'sleepMin:', sleepMin);
+            console.log('[Aurel BLE] Cmd 0x07 (sub-packet 1) Big-Endian distance km:', distKm, 'sleepMin:', sleepMin);
             this.notify({
               ...(distMeters > 0 && distKm > 0 ? { daysAgo: this.requestedStepsDayOffset, distanceKm: distKm } : {}),
               ...(realSleepHours !== undefined ? { daysAgo: 0, sleepHours: realSleepHours } : {}),
@@ -4822,7 +4599,7 @@ class QRingBleService {
         const s1 = dataView.getUint8(2);
         const s2 = dataView.getUint8(3);
         const rawVal = (s0 << 16) | (s1 << 8) | s2;
-        console.log('[QRing BLE] Command 0x48 packet ignored for steps (diag rawVal:', rawVal, ')');
+        console.log('[Aurel BLE] Command 0x48 packet ignored for steps (diag rawVal:', rawVal, ')');
         return;
       }
     }
@@ -4894,7 +4671,7 @@ class QRingBleService {
                 }
                 if (count >= 4) {
                   const rmssd = Math.round(Math.min(180, Math.max(10, Math.sqrt(sumSq / count))));
-                  console.log('[QRing BLE] Optical PPG R-R RMSSD HRV computed:', rmssd, 'ms from', this.hrvRrSamples.length, 'samples');
+                  console.log('[Aurel BLE] Optical PPG R-R RMSSD HRV computed:', rmssd, 'ms from', this.hrvRrSamples.length, 'samples');
                   this.recordLiveMeasureEvent('hrv', 'VRC', `${rmssd} ms`, 'green', 'live');
                   this.notify({ hrv: rmssd, isConnected: true });
                 }
@@ -4902,12 +4679,12 @@ class QRingBleService {
             }
             return;
           }
-          console.log('[QRing BLE] Command 105 Real PPG Heart Rate Received:', bpm, 'bpm (status:', statusOrErr, ')');
+          console.log('[Aurel BLE] Command 105 Real PPG Heart Rate Received:', bpm, 'bpm (status:', statusOrErr, ')');
           this.recordLiveMeasureEvent('bpm', 'BPM', `${bpm} bpm`, 'green', 'live');
           this.notify({ heartRate: bpm, liveHeartRate: bpm, isConnected: true });
           return;
         } else {
-          console.log('[QRing BLE] Command 105 optical PPG pulse lock acquiring (status:', statusOrErr, ')...');
+          console.log('[Aurel BLE] Command 105 optical PPG pulse lock acquiring (status:', statusOrErr, ')...');
         }
       } else if (dataType === 0x03) {
         let spo2Val = 0;
@@ -4920,7 +4697,7 @@ class QRingBleService {
         }
         if (spo2Val > 0) {
           this.lastLiveDataAt = Date.now();
-          console.log('[QRing BLE] Command 105 Real SpO2 Received:', spo2Val, '%');
+          console.log('[Aurel BLE] Command 105 Real SpO2 Received:', spo2Val, '%');
           this.recordLiveMeasureEvent('spo2', 'SpO2', `${spo2Val}%`, 'red', 'live');
           this.notify({ spo2: spo2Val, isConnected: true });
           return;
@@ -4937,7 +4714,7 @@ class QRingBleService {
         if (hrvVal > 0) {
           this.lastLiveDataAt = Date.now();
           this.hrvLiveNativeReceived = true;
-          console.log('[QRing BLE] Command 105 HRV Received:', hrvVal, 'ms');
+          console.log('[Aurel BLE] Command 105 HRV Received:', hrvVal, 'ms');
           this.recordLiveMeasureEvent('hrv', 'VRC', `${hrvVal} ms`, 'green', 'live');
           this.notify({ hrv: hrvVal, isConnected: true });
           return;
@@ -4965,7 +4742,7 @@ class QRingBleService {
         }
 
         if (tempC >= 30 && tempC <= 43) {
-          console.log('[QRing BLE] Command 105 Real Skin Temperature Received:', tempC, '°C');
+          console.log('[Aurel BLE] Command 105 Real Skin Temperature Received:', tempC, '°C');
           this.recordLiveMeasureEvent('temp', 'Température', `${tempC.toFixed(1)}°C`, 'amber', 'live');
           this.notify({ skinTemp: tempC, isConnected: true });
           return;
@@ -4989,7 +4766,7 @@ class QRingBleService {
 
       if (bpm >= 40 && bpm <= 220) {
         this.lastLiveDataAt = Date.now();
-        console.log('[QRing BLE] Command 30 Real PPG Heart Rate Received:', bpm, 'bpm (b1:', b1, 'b2:', b2, ')');
+        console.log('[Aurel BLE] Command 30 Real PPG Heart Rate Received:', bpm, 'bpm (b1:', b1, 'b2:', b2, ')');
         this.recordLiveMeasureEvent('bpm', 'BPM', `${bpm} bpm`, 'green', 'live');
         this.notify({ heartRate: bpm, liveHeartRate: bpm, isConnected: true });
         return;
@@ -5006,18 +4783,9 @@ class QRingBleService {
         const val = dataView.getUint8(2);
 
         if (subType === 0x01 || subType === 0x37) {
-          // Scheduled or device-side HR measurement completed!
-          // If `:00` bridge countdown was active, iOS bluetooth-central wakes us right here even with screen locked -> lock definitive 60m/30m!
-          if (
-            this.hrBridgeActive &&
-            this.configuredIntervalMinutes > 0 &&
-            (this.bridgeTargetTs === 0 || Date.now() >= this.bridgeTargetTs - 120000)
-          ) {
-            this.lockDefinitiveHrInterval('0x73-hr-wakeup', false).catch(() => {});
-          }
           if (val >= 40 && val <= 220) {
             this.lastLiveDataAt = Date.now();
-            console.log(`[QRing BLE] DeviceNotify 0x73 (0x${subType.toString(16)}) Heart Rate: ${val} bpm`);
+            console.log(`[Aurel BLE] DeviceNotify 0x73 (0x${subType.toString(16)}) Heart Rate: ${val} bpm`);
             this.recordLiveMeasureEvent('bpm', 'BPM', `${val} bpm`, 'green', this.isRealTimeHrActive ? 'live' : 'auto');
             this.notify({ heartRate: val, ...(this.isRealTimeHrActive ? { liveHeartRate: val } : {}), isConnected: true });
           }
@@ -5025,7 +4793,7 @@ class QRingBleService {
             this.requestHeartRateLog(false, 0).catch(() => {});
           }
         } else if ((subType === 0x03 || subType === 0x40) && val >= 70 && val <= 100) {
-          console.log(`[QRing BLE] DeviceNotify 0x73 (0x${subType.toString(16)}) SpO2: ${val}%`);
+          console.log(`[Aurel BLE] DeviceNotify 0x73 (0x${subType.toString(16)}) SpO2: ${val}%`);
           this.recordLiveMeasureEvent('spo2', 'SpO2', `${val}%`, 'red', this.activeLiveDataType === 0x03 ? 'live' : 'auto');
           this.notify({ spo2: val, isConnected: true });
         } else if (subType === 0x05 || subType === 0x27) {
@@ -5045,12 +4813,12 @@ class QRingBleService {
             else if (b2 >= 100 && b2 <= 220) tempC = parseFloat((b2 / 10 + 20).toFixed(2));
           }
           if (tempC >= 30 && tempC <= 43) {
-            console.log('[QRing BLE] DeviceNotify 0x73 Skin Temperature:', tempC, '°C');
+            console.log('[Aurel BLE] DeviceNotify 0x73 Skin Temperature:', tempC, '°C');
             this.recordLiveMeasureEvent('temp', 'Température', `${tempC.toFixed(1)}°C`, 'amber', 'auto');
             this.notify({ skinTemp: tempC, isConnected: true });
           }
         } else if (subType === 0x0C && val >= 1 && val <= 100) {
-          console.log('[QRing BLE] DeviceNotify 0x73 (0x0C) Battery:', val, '%');
+          console.log('[Aurel BLE] DeviceNotify 0x73 (0x0C) Battery:', val, '%');
           this.notify({ batteryPct: val, isConnected: true });
         } else if (subType === 0x04 || subType === 0x12) {
           // Step count updated (accelerometer, 0 LEDs)
@@ -5084,7 +4852,7 @@ class QRingBleService {
       const batIndex = header === 0xFC ? 8 : 7;
       const b = dataView.getUint8(batIndex);
       if (b > 0 && b <= 100) {
-        console.log('[QRing BLE] Multi-metric frame battery:', b, '%');
+        console.log('[Aurel BLE] Multi-metric frame battery:', b, '%');
         this.notify({ batteryPct: b, isConnected: true });
       }
     }
@@ -5166,7 +4934,7 @@ class QRingBleService {
         this.device.gatt.disconnect();
       }
     } catch (e) {
-      console.warn('[QRing BLE] Disconnect notice:', e);
+      console.warn('[Aurel BLE] Disconnect notice:', e);
     }
 
     this.device = null;
@@ -5180,19 +4948,8 @@ class QRingBleService {
       clearInterval(this.realTimeHrTimer);
       this.realTimeHrTimer = null;
     }
-    if (this.boundaryAlignTimer) {
-      clearTimeout(this.boundaryAlignTimer);
-      this.boundaryAlignTimer = null;
-    }
-    if (this.boundaryPreWakeTimer) {
-      clearTimeout(this.boundaryPreWakeTimer);
-      this.boundaryPreWakeTimer = null;
-    }
     if (manual) {
       this.lastProgrammedIntervalMinutes = null;
-      this.needsBoundaryAlign = false;
-      this.hrBridgeActive = false;
-      this.bridgeTargetTs = 0;
     }
     this.notify({ isConnected: false });
   }

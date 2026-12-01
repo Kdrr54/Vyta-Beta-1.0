@@ -45,7 +45,7 @@ export const PairingModal: React.FC<PairingModalProps> = ({ onClose, onBack }) =
             return next;
           });
           setStatusMessage(
-            `Bague ${connectedRings[0].name} déjà reliée au Bluetooth de l'iPhone. Appuyez sur Connecter.`
+            `Bague ${formatRingDisplayName(connectedRings[0].name, true)} déjà reliée au Bluetooth de l'iPhone. Appuyez sur Connecter.`
           );
         }
       } catch (err) {

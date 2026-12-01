@@ -261,13 +261,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (saved) {
           const parsed = JSON.parse(saved);
           const sanitize = (val: any, fallback: SensorIntervalOption): SensorIntervalOption => {
-            if (val === '15min' || val === '30min' || val === '1h' || val === '2h' || val === 'pause') return val;
-            if (val === '10min' || val === '20min') return '15min';
-            if (val === '60min') return '1h';
-            if (val === '120min') return '2h';
-            return fallback;
+            if (val === '30min' || val === '1h' || val === 'pause') return val;
+            if (val === '10min' || val === '15min' || val === '20min') return '30min';
+            if (val === '60min' || val === '2h' || val === '120min') return '1h';
+            return fallback === '30min' || fallback === '1h' || fallback === 'pause' ? fallback : '1h';
           };
-          return {
+          const normalized: SensorIntervals = {
             heartRate: sanitize(parsed.heartRate, defaultSensorIntervals.heartRate),
             hrv: sanitize(parsed.hrv, defaultSensorIntervals.hrv),
             spo2: sanitize(parsed.spo2, defaultSensorIntervals.spo2),
@@ -277,6 +276,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             glucose: sanitize(parsed.glucose, defaultSensorIntervals.glucose),
             respiratory: sanitize(parsed.respiratory, defaultSensorIntervals.respiratory),
           };
+          try {
+            localStorage.setItem('vyta_sensor_intervals', JSON.stringify(normalized));
+          } catch (_) {}
+          return normalized;
         }
       } catch (e) {}
     }
@@ -284,11 +287,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const intervalOptionToMinutes = (opt?: SensorIntervalOption | string): number => {
-    if (opt === '15min') return 15;
-    if (opt === '30min') return 30;
-    if (opt === '1h') return 60;
-    if (opt === '2h') return 120;
     if (opt === 'pause') return 0;
+    if (opt === '15min' || opt === '30min') return 30;
     return 60;
   };
 

@@ -12,7 +12,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { qringBle, BleRssiSample } from '../lib/qringBleService';
+import { qringBle, BleRssiSample, formatRingDisplayName } from '../lib/qringBleService';
 
 interface PrecisionFindingViewProps {
   onClose: () => void;
@@ -226,7 +226,7 @@ export const PrecisionFindingView: React.FC<PrecisionFindingViewProps> = ({
   const handleReconnect = async () => {
     setIsReconnecting(true);
     const savedId = qringBle.getSavedDeviceId();
-    const savedName = qringBle.getSavedDeviceName() || 'Aurel Ring One';
+    const savedName = formatRingDisplayName(qringBle.getSavedDeviceName() || undefined, true);
     let ok = false;
     if (savedId) {
       const res = await qringBle.connectDirectly(savedId, savedName, true);
