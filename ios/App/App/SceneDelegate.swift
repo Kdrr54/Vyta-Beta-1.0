@@ -218,13 +218,16 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
                 }
                 return
             }
-            if action == "schedule" || action == "schedulePlanned" {
-                let title = (dict["title"] as? String) ?? "Aurel Ring"
+            if action == "schedule" || action == "schedulePlanned" || action == "scheduleDaily" {
+                let title = (dict["title"] as? String) ?? "Aurel"
                 let body = (dict["body"] as? String) ?? ""
                 let category = (dict["category"] as? String) ?? "general"
                 let customId = dict["identifier"] as? String
                 let rawDelay = (dict["delaySeconds"] as? NSNumber)?.doubleValue ?? 0.25
                 let delaySeconds = max(0.25, rawDelay)
+                let dailyHour = (dict["hour"] as? NSNumber)?.intValue ?? 8
+                let dailyMinute = (dict["minute"] as? NSNumber)?.intValue ?? 30
+                let isDaily = action == "scheduleDaily"
                 let requestId = (customId?.isEmpty == false) ? customId! : "aurel-\(category)-\(UUID().uuidString)"
                 center.getNotificationSettings { settings in
                     let triggerDispatch = {
@@ -236,7 +239,15 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
                         content.body = body
                         content.sound = .default
                         content.threadIdentifier = "aurel-\(category)"
-                        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delaySeconds, repeats: false)
+                        let trigger: UNNotificationTrigger
+                        if isDaily {
+                            var dc = DateComponents()
+                            dc.hour = dailyHour
+                            dc.minute = dailyMinute
+                            trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)
+                        } else {
+                            trigger = UNTimeIntervalNotificationTrigger(timeInterval: delaySeconds, repeats: false)
+                        }
                         let req = UNNotificationRequest(identifier: requestId, content: content, trigger: trigger)
                         center.add(req, withCompletionHandler: nil)
                     }

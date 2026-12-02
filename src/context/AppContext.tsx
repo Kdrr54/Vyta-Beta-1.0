@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { TabType, AppTheme, RingFinish, BiologicalSex, UserProfile, RingDevice, SensorIntervals, SensorIntervalOption, DayMetrics, NapRecord } from '../types';
 import { TODAY_INDEX, weekMetrics, ringDevice as defaultRing, defaultSensorIntervals, createEmptyWeekMetrics, emptyDayMetrics, calculateEstimatedBatteryDays, refreshCalendar, computeRealCurrentWeek, toLocalDateKey } from '../data/health';
 import { checkWarrantyForEmail } from '../lib/warrantyService';
-import { dispatchApplePush, requestBrowserNotificationPermission, schedulePlannedPush, cancelPlannedPush } from '../lib/apnsService';
+import { dispatchApplePush, requestBrowserNotificationPermission, schedulePlannedPush, scheduleDailyPush, cancelPlannedPush } from '../lib/apnsService';
 import { Language, TranslationKey, getTranslation, detectDefaultLanguage } from '../lib/i18n';
 import { qringBle, BleRingData } from '../lib/qringBleService';
 import { buildSleepSummary } from '../lib/sleepAlgorithm';
@@ -1548,14 +1548,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cancelPlannedPush('aurel-battery-full-est');
       }
 
-      if (!ring.isCharging && pct > 20 && pct <= 35) {
+      if (!ring.isCharging && pct > 20) {
+        const estLowSeconds = Math.min(96 * 3600, Math.max(3 * 3600, Math.round(((pct - 20) / 1.2) * 3600)));
         schedulePlannedPush(
           'aurel-battery-low-est',
-          isEn ? 'Low Battery Soon · < 20%' : 'Batterie bientôt faible · < 20 %',
+          isEn ? 'Low Battery · < 20%' : 'Batterie faible · < 20 %',
           isEn
-            ? 'Your Aurel Ring One was low at last sync. Consider placing it on its dock.'
-            : 'Votre Aurel Ring One approche les 20 %. Pensez à la recharger prochainement.',
-          6 * 3600,
+            ? 'Your Aurel Ring One is running low. Place it on its dock to recharge.'
+            : 'Ta bague Aurel approche les 20 %. Pense à la poser sur son socle de charge.',
+          estLowSeconds,
           'battery'
         );
       } else {
@@ -1563,6 +1564,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch (_) {}
   }, [isPaired, ring.isConnected, ring.batteryRing, ring.isCharging, language]);
+
+  // Bilan du matin natif iOS récurrent (08h30 tous les jours, marche même app fermée)
+  useEffect(() => {
+    if (!isPaired) return;
+    const isEn = language === 'en';
+    requestBrowserNotificationPermission().catch(() => {});
+    scheduleDailyPush(
+      'aurel-morning-summary-daily',
+      isEn ? 'Morning Summary' : 'Bilan du matin',
+      isEn
+        ? 'Open Aurel to see your sleep duration and daily recovery score.'
+        : 'Ouvre Aurel pour découvrir ton temps de sommeil et ta récupération du jour.',
+      8,
+      30,
+      'sleep'
+    );
+  }, [isPaired, language]);
+
+  // Notification immédiate du bilan du matin dès que le sommeil de la nuit est synchronisé
+  useEffect(() => {
+    if (!isPaired) return;
+    const today = weekData?.[TODAY_INDEX];
+    if (!today || !today.sleep) return;
+    const totalSleepMin = (today.sleep.deepMin || 0) + (today.sleep.remMin || 0) + (today.sleep.lightMin || 0);
+    if (totalSleepMin < 60) return;
+
+    const now = new Date();
+    const hour = now.getHours();
+    if (hour < 5 || hour > 13) return;
+
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const sentKey = 'aurel_morning_sleep_notif_date';
+    try {
+      if (localStorage.getItem(sentKey) === todayKey) return;
+      localStorage.setItem(sentKey, todayKey);
+    } catch {
+      return;
+    }
+
+    const isEn = language === 'en';
+    const h = Math.floor(totalSleepMin / 60);
+    const m = totalSleepMin % 60;
+    const deepH = Math.floor((today.sleep.deepMin || 0) / 60);
+    const deepM = (today.sleep.deepMin || 0) % 60;
+    const remH = Math.floor((today.sleep.remMin || 0) / 60);
+    const remM = (today.sleep.remMin || 0) % 60;
+    const scorePart = today.score > 0 ? (isEn ? `Recovery ${today.score}/100 · ` : `Récupération ${today.score}/100 · `) : '';
+
+    dispatchApplePush(
+      isEn ? `Morning Summary · ${h}h ${String(m).padStart(2, '0')}m sleep` : `Bilan du matin · ${h}h${String(m).padStart(2, '0')} de sommeil`,
+      isEn
+        ? `${scorePart}Deep ${deepH}h${String(deepM).padStart(2, '0')} · REM ${remH}h${String(remM).padStart(2, '0')}.`
+        : `${scorePart}Profond ${deepH}h${String(deepM).padStart(2, '0')} · Paradoxal ${remH}h${String(remM).padStart(2, '0')}.`,
+      'sleep'
+    );
+  }, [isPaired, weekData, language]);
 
   // Annuler les alertes batterie planifiées si l'utilisateur désactive la catégorie
   useEffect(() => {

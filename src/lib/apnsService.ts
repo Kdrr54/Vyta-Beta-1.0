@@ -110,6 +110,26 @@ export const schedulePlannedPush = (
   });
 };
 
+export const scheduleDailyPush = (
+  identifier: string,
+  title: string,
+  body: string,
+  hour: number,
+  minute: number,
+  category: PushNotificationPayload['category'] = 'sleep'
+) => {
+  if (!isCategoryEnabled(category)) return;
+  postNativeNotificationMessage({
+    action: 'scheduleDaily',
+    identifier,
+    title,
+    body,
+    hour,
+    minute,
+    category,
+  });
+};
+
 export const cancelPlannedPush = (identifiers: string | string[]) => {
   const list = Array.isArray(identifiers) ? identifiers : [identifiers];
   if (list.length === 0) return;
