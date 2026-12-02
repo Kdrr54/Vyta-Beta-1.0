@@ -2149,11 +2149,9 @@ class QRingBleService {
         // 6. Configure Scheduled Body Temperature (0x3A type 0x03 — NTC thermistor, 0 LEDs)
         const wantTemp = isActive ? 0x01 : 0x00;
         const tempTargetMins = isPerformance ? 30 : 60;
-        if (this.tempMinInterval > 0 || this.tempCurInterval > 0) {
-          const validTempMins = Math.max(this.tempMinInterval || 1, tempTargetMins);
-          await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, wantTemp, validTempMins], 340);
-        } else {
-          await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, wantTemp, tempTargetMins], 340);
+        const validTempMins = Math.max(this.tempMinInterval || 1, tempTargetMins);
+        const tempWriteRsp = await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, wantTemp, validTempMins], 340);
+        if (!tempWriteRsp) {
           await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, wantTemp], 320);
         }
 
@@ -4074,9 +4072,9 @@ class QRingBleService {
       const action = dataView.getUint8(2); // 1 = read, 2 = write ACK
       if (action === 0x01) {
         if (infoType === 0x03) {
-          // Body Temperature (NTC thermistor, 0 LEDs)
-          if (len >= 5 && dataView.getUint8(4) > 0) this.tempCurInterval = dataView.getUint8(4);
-          if (len >= 6 && dataView.getUint8(5) > 0) this.tempMinInterval = dataView.getUint8(5);
+          // Body Temperature (NTC thermistor, 0 LEDs): raw = [0x3A, 0x03, 0x01, enable, minInterval, curInterval]
+          if (len >= 5 && dataView.getUint8(4) > 0) this.tempMinInterval = dataView.getUint8(4);
+          if (len >= 6 && dataView.getUint8(5) > 0) this.tempCurInterval = dataView.getUint8(5);
         } else if (infoType === 0x04) {
           // RRI Auto-Measure (raw[4] === 1 in BloodSugarLipidsSettingRsp!)
           const rriEnabled = len >= 5 && dataView.getUint8(4) === 1;

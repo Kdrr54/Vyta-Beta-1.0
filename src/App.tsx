@@ -59,6 +59,7 @@ const AppInner: React.FC = () => {
     if (!isPaired) return;
     const prefetch = () => {
       import('./components/SleepScreen');
+      import('./components/CalAiModal');
       import('./components/FitScreen');
       import('./components/CycleScreen');
       import('./components/PrismModal');
@@ -187,6 +188,17 @@ const AppInner: React.FC = () => {
           {visitedTabs.has('sleep') && (
             <div className={tab === 'sleep' ? 'apple-tab-view' : undefined} style={{ display: tab === 'sleep' ? 'block' : 'none' }}>
               <SleepScreen />
+            </div>
+          )}
+          {visitedTabs.has('nutrition') && (
+            <div className={tab === 'nutrition' ? 'apple-tab-view' : undefined} style={{ display: tab === 'nutrition' ? 'block' : 'none' }}>
+              <div className="screen-container" style={{ padding: '0 16px 24px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ paddingTop: '10px' }}>
+                  <span className="header-subtitle">Aurelius · Vision Biologique</span>
+                  <h1 className="header-title">Nutrition</h1>
+                </div>
+                <CalAiModal embedded />
+              </div>
             </div>
           )}
           {visitedTabs.has('cycle') && (

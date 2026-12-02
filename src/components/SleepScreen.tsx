@@ -14,6 +14,7 @@ import {
   Clock,
   Zap,
   ShieldCheck,
+  ChevronLeft,
   ChevronRight,
   Sun,
   Plus,
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react';
 
 export const SleepScreen: React.FC = () => {
-  const { selectedDay, language, openMetricDetail, weekData, isFirstLaunch, deleteNap, openModal, updateSleepSession } = useApp();
+  const { selectedDay, language, setTab, openMetricDetail, weekData, isFirstLaunch, deleteNap, openModal, updateSleepSession } = useApp();
   const dayData = (weekData && weekData[selectedDay]) || (isFirstLaunch ? emptyDayMetrics : (weekMetrics[selectedDay] || weekMetrics[TODAY_INDEX]));
   const sleep = dayData.sleep;
   const naps = dayData.naps || [];
@@ -229,6 +230,48 @@ export const SleepScreen: React.FC = () => {
         padding: '0 16px 24px 16px',
       }}
     >
+      {/* 0. RETOUR VERS SANTÉ */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingTop: '6px',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setTab('health')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '7px 13px 7px 9px',
+            borderRadius: '999px',
+            background: 'rgba(255, 255, 255, 0.06)',
+            border: '1px solid rgba(255, 248, 240, 0.12)',
+            color: '#FAF7F2',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          <ChevronLeft size={16} strokeWidth={2.2} />
+          <span>{isEn ? 'Health' : 'Santé'}</span>
+        </button>
+
+        <span
+          style={{
+            fontSize: '12px',
+            fontWeight: 600,
+            color: 'rgba(250, 247, 242, 0.55)',
+            letterSpacing: '0.02em',
+          }}
+        >
+          {isEn ? 'Sleep & Recovery' : 'Sommeil & Récupération'}
+        </span>
+      </div>
+
       {/* 1. SÉLECTEUR DE JOUR (SEMAINE) */}
       <WeekSelector />
 

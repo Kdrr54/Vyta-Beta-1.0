@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import { HeartPulse, Moon, Dumbbell, Flower2, Settings } from 'lucide-react';
+import { HeartPulse, Utensils, Dumbbell, Flower2, Settings } from 'lucide-react';
 import { TODAY_INDEX } from '../data/health';
 import { LiquidNavbar, LiquidNavItem } from './ui/liquid-glass-navbar';
 
@@ -16,7 +16,7 @@ export const TabBar: React.FC = () => {
   }, [isFemale, tab, setTab]);
 
   interface AppNavItem extends LiquidNavItem {
-    id: 'health' | 'sleep' | 'fit' | 'cycle' | 'settings';
+    id: 'health' | 'nutrition' | 'fit' | 'cycle' | 'settings';
   }
 
   const navItems = useMemo<AppNavItem[]>(() => {
@@ -28,9 +28,9 @@ export const TabBar: React.FC = () => {
         fx: 'glow',
       },
       {
-        id: 'sleep',
-        label: t('tab.sleep') || 'Sommeil',
-        icon: <Moon size={18} strokeWidth={2.1} />,
+        id: 'nutrition',
+        label: t('tab.nutrition') || 'Nutrition',
+        icon: <Utensils size={18} strokeWidth={2.1} />,
         fx: 'drop',
       },
       {
@@ -62,8 +62,8 @@ export const TabBar: React.FC = () => {
 
   const activeIndex = useMemo(() => {
     if (!isFemale && isSettingsOpen) return 3;
-    if (tab === 'health') return 0;
-    if (tab === 'sleep') return 1;
+    if (tab === 'health' || tab === 'sleep') return 0;
+    if (tab === 'nutrition') return 1;
     if (tab === 'fit') return 2;
     if (tab === 'cycle' && isFemale) return 3;
     return 0;

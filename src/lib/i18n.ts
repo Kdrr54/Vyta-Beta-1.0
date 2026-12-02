@@ -5,6 +5,7 @@ export const translations = {
     // Navigation & Tabs
     'tab.health': 'Santé',
     'tab.sleep': 'Sommeil',
+    'tab.nutrition': 'Nutrition',
     'tab.cycle': 'Cycle',
     'tab.fit': 'Activité',
     'tab.covyta': 'Aurelius',
@@ -182,6 +183,7 @@ export const translations = {
     // Navigation & Tabs
     'tab.health': 'Health',
     'tab.sleep': 'Sleep',
+    'tab.nutrition': 'Nutrition',
     'tab.cycle': 'Cycle',
     'tab.fit': 'Activity',
     'tab.covyta': 'Aurelius',

@@ -26,7 +26,6 @@ import { LiveRunningView } from './LiveRunningView';
 import { ExerciseSettingsModal } from './ExerciseSettingsModal';
 import { RunTelemetryCharts, TelemetryPoint } from './RunTelemetryCharts';
 import { StepsTabView } from './StepsTabView';
-import { CalAiModal } from './CalAiModal';
 import { 
   Zap,
   Flame, 
@@ -212,14 +211,14 @@ function sanitizeRouteGpsPoints(pts?: [number, number][]): [number, number][] | 
 }
 
 export const FitScreen: React.FC = () => {
-  const { language, openStory, isLiveRunningViewOpen, setIsLiveRunningViewOpen, liveBpm, isLiveHrActive, setIsLiveHrActive, selectedDateKey, weekData, profile, todayIndex } = useApp();
+  const { language, setTab, openStory, isLiveRunningViewOpen, setIsLiveRunningViewOpen, liveBpm, isLiveHrActive, setIsLiveHrActive, selectedDateKey, weekData, profile, todayIndex } = useApp();
   const isEn = language === 'en';
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-  const resolveInitialFitSubTab = (): 'steps' | 'run' | 'gym' | 'nutrition' => {
+  const resolveInitialFitSubTab = (): 'steps' | 'run' | 'gym' => {
     if (typeof window !== 'undefined') {
       try {
         const pending = sessionStorage.getItem('vyta_pending_fit_subtab');
-        if (pending === 'steps' || pending === 'run' || pending === 'gym' || pending === 'nutrition') {
+        if (pending === 'steps' || pending === 'run' || pending === 'gym') {
           sessionStorage.removeItem('vyta_pending_fit_subtab');
           return pending;
         }
@@ -230,18 +229,21 @@ export const FitScreen: React.FC = () => {
       } catch (_) {}
     }
     const q = params?.get('fit');
-    if (q === 'steps' || q === 'run' || q === 'gym' || q === 'nutrition') return q;
+    if (q === 'steps' || q === 'run' || q === 'gym') return q;
     if (q === 'trajets') return 'run';
     return 'steps';
   };
-  const [subTab, setSubTab] = useState<'steps' | 'run' | 'gym' | 'nutrition'>(resolveInitialFitSubTab);
+  const [subTab, setSubTab] = useState<'steps' | 'run' | 'gym'>(resolveInitialFitSubTab);
 
   useEffect(() => {
     const onOpenSubTab = (e: Event) => {
       const target = (e as CustomEvent<string>)?.detail;
-      if (target === 'steps' || target === 'run' || target === 'gym' || target === 'nutrition') {
+      if (target === 'steps' || target === 'run' || target === 'gym') {
         setSubTab(target);
         try { sessionStorage.removeItem('vyta_pending_fit_subtab'); } catch (_) {}
+      } else if (target === 'nutrition') {
+        try { sessionStorage.removeItem('vyta_pending_fit_subtab'); } catch (_) {}
+        setTab('nutrition');
       } else if (target === 'trajets') {
         setSubTab('run');
         try { sessionStorage.removeItem('vyta_pending_fit_subtab'); } catch (_) {}
@@ -249,7 +251,7 @@ export const FitScreen: React.FC = () => {
     };
     window.addEventListener('vyta:open-fit-subtab', onOpenSubTab);
     return () => window.removeEventListener('vyta:open-fit-subtab', onOpenSubTab);
-  }, []);
+  }, [setTab]);
 
   const [storedRoutes, setStoredRoutes] = useState<StoredRoute[]>(() => {
     if (typeof window !== 'undefined') {
@@ -1547,7 +1549,7 @@ export const FitScreen: React.FC = () => {
         <h1 className="header-title">Fit</h1>
       </div>
 
-      {/* 4-Section Segmented Control (Pas, Course, Musculation, Nutrition) */}
+      {/* 3-Section Segmented Control (Pas, Course, Musculation) */}
       <div className="segmented-control" role="tablist">
         <button
           type="button"
@@ -1569,13 +1571,6 @@ export const FitScreen: React.FC = () => {
           onClick={() => setSubTab('gym')}
         >
           {isEn ? 'Strength' : 'Musculation'}
-        </button>
-        <button
-          type="button"
-          className={`segmented-btn ${subTab === 'nutrition' ? 'active' : ''}`}
-          onClick={() => setSubTab('nutrition')}
-        >
-          Nutrition
         </button>
       </div>
 
@@ -2805,8 +2800,6 @@ export const FitScreen: React.FC = () => {
         )
       )}
 
-      {/* ==================== 4. ONGLET NUTRITION (CALORIE & MACRO SCANNER) ==================== */}
-      {subTab === 'nutrition' && <CalAiModal embedded />}
       </div>
 
       {/* ==================== MODAL AJOUTER UN EXERCICE (AnimatedSheet) ==================== */}

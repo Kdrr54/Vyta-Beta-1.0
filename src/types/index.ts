@@ -1,4 +1,4 @@
-export type TabType = 'health' | 'sleep' | 'cycle' | 'fit' | 'covyta';
+export type TabType = 'health' | 'sleep' | 'nutrition' | 'cycle' | 'fit' | 'covyta';
 export type AppTheme = 'dark' | 'ceramic' | 'alpine';
 export type CoachingPersona = 'analyst' | 'commander' | 'guardian';
 export type RingFinish = 'champagne' | 'gunmetal' | 'silver' | 'rose';
