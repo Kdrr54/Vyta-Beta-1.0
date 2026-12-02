@@ -614,43 +614,6 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                   </p>
                 )}
               </div>
-
-              {/* Suggestions rapides sobres (grille 2×2) */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '8px',
-                  width: '100%',
-                  maxWidth: '360px',
-                  marginTop: compactIdle ? '2px' : '6px',
-                }}
-              >
-                {quickSuggestions.map((s) => (
-                  <button
-                    key={s.title}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => sendMessage(s.prompt)}
-                    style={{
-                      padding: compactIdle ? '10px 11px' : '12px 13px',
-                      borderRadius: '15px',
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      border: '1px solid rgba(255, 255, 255, 0.09)',
-                      color: '#FAF7F2',
-                      fontSize: '12.5px',
-                      fontWeight: 500,
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      lineHeight: 1.3,
-                      transition: 'background 150ms ease, transform 120ms ease',
-                      WebkitTapHighlightColor: 'transparent',
-                    }}
-                  >
-                    {s.title}
-                  </button>
-                ))}
-              </div>
             </div>
           ) : (
             <>
@@ -782,6 +745,46 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
             </>
           )}
         </div>
+
+        {/* Bandeau de suggestions rapides ancré juste au-dessus de la barre de saisie */}
+        {!hasMessages && (
+          <div
+            style={{
+              flexShrink: 0,
+              display: 'flex',
+              gap: '8px',
+              overflowX: 'auto',
+              WebkitOverflowScrolling: 'touch',
+              scrollbarWidth: 'none',
+              padding: '4px 16px 6px 16px',
+            }}
+          >
+            {quickSuggestions.map((s) => (
+              <button
+                key={s.title}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => sendMessage(s.prompt)}
+                style={{
+                  flexShrink: 0,
+                  padding: '9px 14px',
+                  borderRadius: '999px',
+                  background: 'rgba(255, 255, 255, 0.055)',
+                  border: '1px solid rgba(255, 255, 255, 0.11)',
+                  color: 'rgba(250, 247, 242, 0.9)',
+                  fontSize: '12.5px',
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  transition: 'background 150ms ease, transform 120ms ease',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+              >
+                {s.title}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Barre de saisie en bas façon iOS natif */}
         <form
