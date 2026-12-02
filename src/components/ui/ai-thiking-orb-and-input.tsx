@@ -301,7 +301,7 @@ function createOrb(
   canvas: HTMLCanvasElement,
   getSpeed: () => number,
   isReduced: () => boolean,
-  getAccentMode: () => "amethyst" | "mono" = () => "amethyst"
+  getAccentMode: () => "amethyst" | "mono" = () => "mono"
 ) {
   const P: OrbParams = { k: 0, alpha: 0, spin: 0, rot: 0, sweep: 0, pop: 1, vortex: 0, gain: 1, floor: 0, rad: 0, prog: 0 };
   const ctx = canvas.getContext("2d");
@@ -844,7 +844,7 @@ export default function MorphOrb(props: MorphOrbProps) {
     onSuggestionAction,
     isKeyboardOpen = false,
     viewportHeight = null,
-    accentMode = "amethyst",
+    accentMode = "mono",
   } = props;
   const copy = React.useMemo(() => ({ ...COPY, ...userCopy }), [userCopy]);
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -1304,7 +1304,7 @@ export interface AureliusOrbProps {
   accentMode?: "amethyst" | "mono";
 }
 
-export function AureliusOrb({ status, label, prog = 0, size = 180, accentMode = "amethyst" }: AureliusOrbProps) {
+export function AureliusOrb({ status, label, prog = 0, size = 180, accentMode = "mono" }: AureliusOrbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const orbRef = useRef<ReturnType<typeof createOrb> | null>(null);
   const statusRef = useRef(status);

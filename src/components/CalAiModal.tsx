@@ -47,11 +47,14 @@ import {
   AlertTriangle,
   Type,
   Send,
+  Flashlight,
+  FlashlightOff,
 } from 'lucide-react';
 
 interface CalAiModalProps {
   onClose?: () => void;
   embedded?: boolean;
+  isActive?: boolean;
   initialImage?: { base64: string; mimeType: string; dataUrl: string };
 }
 
@@ -70,23 +73,25 @@ function formatDateKeyLabel(dateKey: string, isEn: boolean): string {
   return shortDate;
 }
 
-export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = false, initialImage }) => {
-  const { language, weekData, selectedDay, selectedDateKey, cardThemeMode } = useApp();
+export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = false, isActive = true, initialImage }) => {
+  const { language, weekData, selectedDay, selectedDateKey } = useApp();
   const { isClosing, handleClose } = useModalAnimation(onClose || (() => {}));
   const isEn = language === 'en';
-  const isMono = cardThemeMode === 'monochrome';
-  const accent = isMono ? '#FAF7F2' : '#C084FC';
-  const accentLight = isMono ? '#FAF7F2' : '#D8B4FE';
-  const accentSoft = isMono ? 'rgba(255, 255, 255, 0.09)' : 'rgba(192, 132, 252, 0.14)';
-  const accentBorder = isMono ? 'rgba(255, 248, 240, 0.28)' : 'rgba(192, 132, 252, 0.38)';
-  const proteinTint = isMono ? '#FAF7F2' : '#D8B4FE';
-  const carbsTint = isMono ? 'rgba(250, 247, 242, 0.78)' : '#C084FC';
-  const fatTint = isMono ? 'rgba(250, 247, 242, 0.56)' : '#A855F7';
+  const isMono = true;
+  const accent = '#FAF7F2';
+  const accentLight = '#FAF7F2';
+  const accentSoft = 'rgba(255, 255, 255, 0.09)';
+  const accentBorder = 'rgba(255, 255, 255, 0.16)';
+  const proteinTint = '#FAF7F2';
+  const carbsTint = 'rgba(250, 247, 242, 0.78)';
+  const fatTint = 'rgba(250, 247, 242, 0.56)';
   const todayKey = getLocalDateKey();
 
   const [activeDateKey, setActiveDateKey] = useState<string>(() => selectedDateKey || todayKey);
   const [activeTab, setActiveTab] = useState<'scan' | 'journal'>('scan');
-  const [scanMode, setScanMode] = useState<'plate' | 'yuka' | 'text'>('plate');
+  const [scanMode, setScanMode] = useState<'plate' | 'yuka' | 'text'>('yuka');
+  const [torchOn, setTorchOn] = useState<boolean>(false);
+  const [showTextSheet, setShowTextSheet] = useState<boolean>(false);
   const [mealTextInput, setMealTextInput] = useState<string>('');
   const [yukaCameraReady, setYukaCameraReady] = useState<boolean>(false);
   const [yukaCameraError, setYukaCameraError] = useState<boolean>(false);
@@ -149,13 +154,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
     setSaveSuccess(false);
     setCurrentImagePreview(imgData.dataUrl);
 
-    setScanStep(isEn ? 'Visual scan of plate...' : 'Scan visuel de l’assiette...');
-    await new Promise((r) => setTimeout(r, 450));
-
-    setScanStep(isEn ? 'Decomposing portions & ingredients...' : 'Décomposition des portions & ingrédients...');
-    await new Promise((r) => setTimeout(r, 550));
-
-    setScanStep(isEn ? 'Aurelius synthesis & calorie calculation...' : 'Calcul des calories & synthèse Aurelius...');
+    setScanStep(isEn ? 'Analyzing…' : 'Analyse en cours…');
 
     try {
       const result =
@@ -173,13 +172,34 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             });
       setCurrentResult(result);
     } catch (err: any) {
-      console.error('[Aurelius Nutrition] Erreur analyse:', err);
+      console.error('[Nutrition] Erreur analyse:', err);
       setErrorMessage(
-        err?.message || (isEn ? 'Could not analyze meal. Please retry.' : 'Échec de l’analyse. Veuillez réessayer.')
+        err?.message || (isEn ? 'Could not analyze image. Please retry.' : 'Impossible d’analyser cette image.')
       );
     } finally {
       setIsScanning(false);
     }
+  };
+
+  const toggleTorch = async () => {
+    const track = yukaStreamRef.current?.getVideoTracks()?.[0];
+    if (!track) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] } as any);
+      setTorchOn(next);
+    } catch {
+      setTorchOn(false);
+    }
+  };
+
+  const resetScanner = () => {
+    setCurrentImagePreview(null);
+    setCurrentResult(null);
+    setErrorMessage(null);
+    setSaveSuccess(false);
+    setFixTargetId(null);
+    setShowTextSheet(false);
   };
 
   const stopYukaCamera = () => {
@@ -194,11 +214,20 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
     if (yukaVideoRef.current) {
       yukaVideoRef.current.srcObject = null;
     }
+    setTorchOn(false);
     setYukaCameraReady(false);
   };
 
   useEffect(() => {
-    const shouldRun = activeTab === 'scan' && scanMode === 'yuka' && !isScanning && !currentResult && !currentImagePreview;
+    const shouldRun =
+      isActive &&
+      activeTab === 'scan' &&
+      scanMode === 'yuka' &&
+      !isScanning &&
+      !currentResult &&
+      !currentImagePreview &&
+      !showTextSheet &&
+      !errorMessage;
     if (!shouldRun) {
       stopYukaCamera();
       return;
@@ -306,7 +335,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
       cancelled = true;
       stopYukaCamera();
     };
-  }, [activeTab, scanMode, isScanning, currentResult, currentImagePreview]);
+  }, [isActive, activeTab, scanMode, isScanning, currentResult, currentImagePreview, showTextSheet, errorMessage]);
 
   const captureYukaFrame = async () => {
     const vid = yukaVideoRef.current;
@@ -451,8 +480,9 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
 
   const innerBody = (
     <>
-        {/* Onglets Aurel Nutrition */}
-        <div style={{ display: 'flex', padding: embedded ? '0 0 10px 0' : '10px 18px', gap: '8px' }}>
+        {/* Onglets Nutrition (mode modale uniquement) */}
+        {!embedded && (
+        <div style={{ display: 'flex', padding: '10px 18px', gap: '8px' }}>
           <button
             type="button"
             onClick={() => setActiveTab('scan')}
@@ -504,9 +534,10 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             }}
           >
             <Utensils size={15} color={activeTab === 'journal' ? accentLight : 'rgba(250, 247, 242, 0.5)'} />
-            {isEn ? `Daily Journal (${dailySummary.mealCount})` : `Journal Aurel (${dailySummary.mealCount})`}
+            {isEn ? `Journal (${dailySummary.mealCount})` : `Journal (${dailySummary.mealCount})`}
           </button>
         </div>
+        )}
 
         {activeTab === 'journal' && (
           <>
@@ -1260,8 +1291,8 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                       <div style={{ fontSize: '18px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.3px' }}>
                         {currentResult.mealName}
                       </div>
-                      <div style={{ fontSize: '11.5px', color: accentLight, fontWeight: 600, marginTop: '3px' }}>
-                        {isEn ? 'Vitality Index' : 'Indice Vitalité'} : {currentResult.healthScore || 85}/100
+                      <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.55)', fontWeight: 500, marginTop: '3px' }}>
+                        {isEn ? 'Quality score' : 'Note qualité'} : {currentResult.yuka?.score ?? currentResult.healthScore}/100
                       </div>
                     </div>
 
@@ -1514,8 +1545,8 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                         cursor: 'pointer',
                       }}
                     >
-                      <Wand2 size={14} />
-                      <span>{isEn ? 'Fix with Aurelius (missing item / portion)' : 'Fix avec Aurelius (oubli, portion, sauce…)'}</span>
+                      <Pencil size={13} />
+                      <span>{isEn ? 'Edit meal or portion' : 'Corriger le repas ou la portion'}</span>
                     </button>
 
                     {fixTargetId === 'current' && (
@@ -1611,7 +1642,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                         lineHeight: 1.45,
                       }}
                     >
-                      <strong style={{ color: accentLight }}>{isEn ? 'Aurelius Summary:' : 'Synthèse Aurelius :'}</strong> {currentResult.advice}
+                      <strong style={{ color: '#FAF7F2' }}>{isEn ? 'Note:' : 'Note :'}</strong> {currentResult.advice}
                     </div>
                   )}
 
@@ -1682,7 +1713,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                     {saveSuccess ? (
                       <>
                         <Check size={18} />
-                        {isEn ? 'Logged to Journal!' : 'Enregistré dans le Journal Aurel !'}
+                        {isEn ? 'Added to Journal' : 'Ajouté au journal'}
                       </>
                     ) : (
                       <>
@@ -1969,8 +2000,842 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
   );
 
   if (embedded) {
+    if (activeTab === 'scan') {
+      const yukaScore = currentResult ? (currentResult.yuka?.score ?? currentResult.healthScore ?? 0) : 0;
+      const yukaMeta = currentResult ? getYukaMeta(yukaScore, isEn) : null;
+
+      return (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 20,
+            background: '#000000',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          <style>{`
+            @keyframes aurelSpin {
+              to { transform: rotate(360deg); }
+            }
+          `}</style>
+
+          {/* Inputs cachés pour Photo ou Galerie */}
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ display: 'none' }}
+            onChange={handleFileChange}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={handleFileChange}
+          />
+
+          {/* Flux caméra plein écran ou aperçu photo */}
+          {currentImagePreview ? (
+            <img
+              src={currentImagePreview}
+              alt="Capture"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+              }}
+            />
+          ) : !yukaCameraError ? (
+            <video
+              ref={yukaVideoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: '#040605',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '14px',
+                padding: '32px',
+                textAlign: 'center',
+              }}
+            >
+              <Camera size={32} color="rgba(250, 247, 242, 0.5)" strokeWidth={1.5} />
+              <div style={{ fontSize: '15px', fontWeight: 600, color: '#FAF7F2' }}>
+                {isEn ? 'Camera unavailable' : 'Caméra indisponible'}
+              </div>
+              <div style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.5)', maxWidth: '250px' }}>
+                {isEn
+                  ? 'Allow camera access or pick a photo from your library.'
+                  : 'Autorise l’accès caméra ou choisis une photo dans ta photothèque.'}
+              </div>
+            </div>
+          )}
+
+          {/* Léger dégradé haut/bas pour lisibilité des boutons */}
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background:
+                'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 68%, rgba(0,0,0,0.72) 100%)',
+            }}
+          />
+
+          {/* Boutons flottants haut (façon Yuka) : Torche à gauche, Journal à droite */}
+          <div
+            style={{
+              position: 'absolute',
+              top: 'max(calc(env(safe-area-inset-top, 14px) + 10px), 54px)',
+              left: '16px',
+              right: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              zIndex: 30,
+            }}
+          >
+            <button
+              type="button"
+              onClick={toggleTorch}
+              aria-label={isEn ? 'Flashlight' : 'Lampe torche'}
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '50%',
+                background: torchOn ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 20, 22, 0.58)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                color: torchOn ? '#040605' : '#FAF7F2',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              {torchOn ? <Flashlight size={19} strokeWidth={1.9} /> : <FlashlightOff size={19} strokeWidth={1.8} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopYukaCamera();
+                setActiveTab('journal');
+              }}
+              aria-label={isEn ? 'Journal' : 'Journal'}
+              style={{
+                height: '44px',
+                padding: '0 15px',
+                borderRadius: '999px',
+                background: 'rgba(20, 20, 22, 0.58)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                color: '#FAF7F2',
+                fontSize: '13px',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '7px',
+                cursor: 'pointer',
+              }}
+            >
+              <Utensils size={15} strokeWidth={1.8} />
+              <span>{isEn ? 'Journal' : 'Journal'}</span>
+              {dailySummary.mealCount > 0 && (
+                <span
+                  style={{
+                    minWidth: '18px',
+                    height: '18px',
+                    padding: '0 5px',
+                    borderRadius: '999px',
+                    background: '#FAF7F2',
+                    color: '#040605',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {dailySummary.mealCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Viseur minimaliste 4 coins blancs (style Yuka) */}
+          {!currentImagePreview && !currentResult && !isScanning && !showTextSheet && !errorMessage && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '46%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                width: 'min(74vw, 276px)',
+                height: 'min(54vw, 210px)',
+                pointerEvents: 'none',
+                zIndex: 25,
+              }}
+            >
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '34px', height: '34px', borderTop: '3.5px solid rgba(255, 255, 255, 0.94)', borderLeft: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '18px 0 0 0' }} />
+              <div style={{ position: 'absolute', top: 0, right: 0, width: '34px', height: '34px', borderTop: '3.5px solid rgba(255, 255, 255, 0.94)', borderRight: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 18px 0 0' }} />
+              <div style={{ position: 'absolute', bottom: 0, left: 0, width: '34px', height: '34px', borderBottom: '3.5px solid rgba(255, 255, 255, 0.94)', borderLeft: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 0 0 18px' }} />
+              <div style={{ position: 'absolute', bottom: 0, right: 0, width: '34px', height: '34px', borderBottom: '3.5px solid rgba(255, 255, 255, 0.94)', borderRight: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 0 18px 0' }} />
+            </div>
+          )}
+
+          {/* Overlay d'analyse sobre (noir & blanc, sans orbe IA) */}
+          {isScanning && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(4, 6, 5, 0.72)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '14px',
+                zIndex: 40,
+              }}
+            >
+              <div
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  border: '2px solid rgba(255, 255, 255, 0.18)',
+                  borderTopColor: '#FAF7F2',
+                  animation: 'aurelSpin 0.8s linear infinite',
+                }}
+              />
+              <span style={{ color: '#FAF7F2', fontSize: '13.5px', fontWeight: 500, letterSpacing: '-0.1px' }}>
+                {scanStep || (isEn ? 'Analyzing…' : 'Analyse en cours…')}
+              </span>
+            </div>
+          )}
+
+          {/* Message d'erreur (ex: photo non alimentaire) */}
+          {errorMessage && !isScanning && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(4, 6, 5, 0.72)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '24px',
+                zIndex: 45,
+              }}
+            >
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: '320px',
+                  padding: '22px 20px',
+                  borderRadius: '24px',
+                  background: '#141517',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  gap: '12px',
+                }}
+              >
+                <AlertTriangle size={24} color="#FAF7F2" strokeWidth={1.7} />
+                <div style={{ fontSize: '15px', fontWeight: 600, color: '#FAF7F2', lineHeight: 1.35 }}>
+                  {errorMessage}
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.55)', lineHeight: 1.4 }}>
+                  {isEn
+                    ? 'Point the camera at a barcode, product, or dish.'
+                    : 'Vise un code-barres, un produit alimentaire ou ton assiette.'}
+                </div>
+                <button
+                  type="button"
+                  onClick={resetScanner}
+                  style={{
+                    marginTop: '4px',
+                    width: '100%',
+                    padding: '12px',
+                    borderRadius: '14px',
+                    background: '#FAF7F2',
+                    border: 'none',
+                    color: '#040605',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isEn ? 'Try again' : 'Réessayer'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Contrôles bas flottants (au-dessus de la TabBar) : Galerie · Déclencheur · Texte */}
+          {!currentResult && !isScanning && !showTextSheet && !errorMessage && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: '112px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '34px',
+                zIndex: 30,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={isEn ? 'Photo Library' : 'Photothèque'}
+                style={{
+                  width: '46px',
+                  height: '46px',
+                  borderRadius: '50%',
+                  background: 'rgba(20, 20, 22, 0.62)',
+                  backdropFilter: 'blur(14px)',
+                  WebkitBackdropFilter: 'blur(14px)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  color: '#FAF7F2',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <ImageIcon size={19} strokeWidth={1.8} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (yukaCameraReady) {
+                    captureYukaFrame();
+                  } else {
+                    cameraInputRef.current?.click();
+                  }
+                }}
+                aria-label={isEn ? 'Capture photo' : 'Prendre une photo'}
+                style={{
+                  width: '70px',
+                  height: '70px',
+                  borderRadius: '50%',
+                  background: 'transparent',
+                  border: '3.5px solid rgba(255, 255, 255, 0.92)',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <span
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    borderRadius: '50%',
+                    background: '#FAF7F2',
+                    display: 'block',
+                  }}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowTextSheet(true)}
+                aria-label={isEn ? 'Describe meal' : 'Saisir un repas'}
+                style={{
+                  width: '46px',
+                  height: '46px',
+                  borderRadius: '50%',
+                  background: 'rgba(20, 20, 22, 0.62)',
+                  backdropFilter: 'blur(14px)',
+                  WebkitBackdropFilter: 'blur(14px)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  color: '#FAF7F2',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <Type size={18} strokeWidth={1.8} />
+              </button>
+            </div>
+          )}
+
+          {/* Sheet de saisie texte sobre */}
+          {showTextSheet && !currentResult && (
+            <div
+              onClick={() => setShowTextSheet(false)}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.65)',
+                display: 'flex',
+                alignItems: 'flex-end',
+                zIndex: 50,
+                paddingBottom: '96px',
+              }}
+            >
+              <form
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={async (e) => {
+                  setShowTextSheet(false);
+                  await handleTextMealAnalyze(e);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '18px 18px 20px 18px',
+                  borderRadius: '26px 26px 0 0',
+                  background: '#111214',
+                  borderTop: '1px solid rgba(255, 255, 255, 0.12)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '15px', fontWeight: 600, color: '#FAF7F2' }}>
+                    {isEn ? 'Describe your meal' : 'Décrire un repas'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowTextSheet(false)}
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '50%',
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: 'none',
+                      color: '#FAF7F2',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  autoFocus
+                  value={mealTextInput}
+                  onChange={(e) => setMealTextInput(e.target.value)}
+                  placeholder={isEn ? 'e.g. 2 eggs, 100g avocado, sourdough toast' : 'Ex : 2 œufs, 100g d’avocat, pain complet'}
+                  style={{
+                    width: '100%',
+                    padding: '12px',
+                    borderRadius: '14px',
+                    background: '#08090B',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    color: '#FAF7F2',
+                    fontSize: '13.5px',
+                    resize: 'none',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={isScanning || !mealTextInput.trim()}
+                  style={{
+                    padding: '13px',
+                    borderRadius: '14px',
+                    background: '#FAF7F2',
+                    border: 'none',
+                    color: '#040605',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    opacity: !mealTextInput.trim() ? 0.45 : 1,
+                  }}
+                >
+                  {isEn ? 'Analyze' : 'Analyser'}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* Fiche Résultat en Bottom Sheet façon Yuka (au-dessus de la TabBar) */}
+          {currentResult && yukaMeta && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                maxHeight: '76dvh',
+                borderRadius: '28px 28px 0 0',
+                background: '#111214',
+                borderTop: '1px solid rgba(255, 255, 255, 0.12)',
+                boxShadow: '0 -16px 48px rgba(0, 0, 0, 0.85)',
+                display: 'flex',
+                flexDirection: 'column',
+                zIndex: 55,
+              }}
+            >
+              <div style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '10px 0 4px 0' }}>
+                <div style={{ width: '36px', height: '4px', borderRadius: '2px', background: 'rgba(255, 255, 255, 0.2)' }} />
+              </div>
+
+              <div
+                style={{
+                  overflowY: 'auto',
+                  padding: '8px 18px 118px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '14px',
+                }}
+              >
+                {/* Header produit / plat */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '18px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.3px', lineHeight: 1.25 }}>
+                      {currentResult.mealName}
+                    </div>
+                    {currentResult.yuka?.brand && (
+                      <div style={{ fontSize: '12px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '2px' }}>
+                        {currentResult.yuka.brand}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '8px' }}>
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '10px',
+                          borderRadius: '50%',
+                          background: yukaMeta.color,
+                          display: 'inline-block',
+                        }}
+                      />
+                      <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#FAF7F2' }}>
+                        {yukaScore}/100
+                      </span>
+                      <span style={{ fontSize: '13px', color: yukaMeta.color, fontWeight: 500 }}>
+                        {yukaMeta.label}
+                      </span>
+                      {currentResult.yuka?.nutriscore && (
+                        <span
+                          style={{
+                            marginLeft: '4px',
+                            padding: '2px 7px',
+                            borderRadius: '6px',
+                            background: 'rgba(255, 255, 255, 0.08)',
+                            color: '#FAF7F2',
+                            fontSize: '10.5px',
+                            fontWeight: 600,
+                          }}
+                        >
+                          Nutri-Score {currentResult.yuka.nutriscore}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={resetScanner}
+                    aria-label={isEn ? 'Close' : 'Fermer'}
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '50%',
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: 'none',
+                      color: '#FAF7F2',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                {/* Calories + Macros sobres (Noir & Blanc) */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gap: '8px',
+                  }}
+                >
+                  {[
+                    { label: 'Kcal', value: `${currentResult.totalCalories}` },
+                    { label: isEn ? 'Protein' : 'Protéines', value: `${currentResult.macros.protein}g` },
+                    { label: isEn ? 'Carbs' : 'Glucides', value: `${currentResult.macros.carbs}g` },
+                    { label: isEn ? 'Fat' : 'Lipides', value: `${currentResult.macros.fat}g` },
+                  ].map((m) => (
+                    <div
+                      key={m.label}
+                      style={{
+                        padding: '10px 6px',
+                        borderRadius: '14px',
+                        background: 'rgba(255, 255, 255, 0.04)',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <div style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.5)' }}>{m.label}</div>
+                      <div style={{ fontSize: '15px', fontWeight: 700, color: '#FAF7F2', marginTop: '3px' }}>{m.value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Points positifs / négatifs / additifs */}
+                {currentResult.yuka && (currentResult.yuka.positives.length > 0 || currentResult.yuka.negatives.length > 0 || currentResult.yuka.additives.length > 0) && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '16px',
+                      background: 'rgba(255, 255, 255, 0.035)',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    {currentResult.yuka.positives.map((p, i) => (
+                      <div key={`p-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
+                        <span style={{ color: 'rgba(250, 247, 242, 0.85)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22C55E', flexShrink: 0 }} />
+                          {p.label}
+                        </span>
+                        <span style={{ color: 'rgba(250, 247, 242, 0.55)', fontWeight: 500 }}>{p.value}</span>
+                      </div>
+                    ))}
+                    {currentResult.yuka.negatives.map((n, i) => (
+                      <div key={`n-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
+                        <span style={{ color: 'rgba(250, 247, 242, 0.85)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#F97316', flexShrink: 0 }} />
+                          {n.label}
+                        </span>
+                        <span style={{ color: 'rgba(250, 247, 242, 0.55)', fontWeight: 500 }}>{n.value}</span>
+                      </div>
+                    ))}
+                    {currentResult.yuka.additives.length > 0 && (
+                      <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.55)', paddingTop: '4px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
+                        {isEn ? 'Additives: ' : 'Additifs : '}
+                        {currentResult.yuka.additives.map((a) => `${a.code}${a.name ? ` (${a.name})` : ''}`).join(', ')}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Corriger le repas */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFixTargetId(fixTargetId === 'current' ? null : 'current');
+                      setFixText('');
+                    }}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '13px',
+                      background: 'rgba(255, 255, 255, 0.05)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      color: '#FAF7F2',
+                      fontSize: '12.5px',
+                      fontWeight: 500,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '7px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Pencil size={13} />
+                    <span>{isEn ? 'Adjust portion or ingredients' : 'Corriger la portion ou les ingrédients'}</span>
+                  </button>
+
+                  {fixTargetId === 'current' && (
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <input
+                        type="text"
+                        value={fixText}
+                        onChange={(e) => setFixText(e.target.value)}
+                        placeholder={isEn ? 'e.g. 150g instead of 100g…' : 'Ex : 150g au lieu de 100g…'}
+                        style={{
+                          flex: 1,
+                          padding: '10px 12px',
+                          borderRadius: '12px',
+                          background: '#08090B',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          color: '#FAF7F2',
+                          fontSize: '12.5px',
+                          outline: 'none',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isFixing || !fixText.trim()}
+                        onClick={() => handleFixMeal(currentResult, false)}
+                        style={{
+                          padding: '0 14px',
+                          borderRadius: '12px',
+                          background: '#FAF7F2',
+                          border: 'none',
+                          color: '#040605',
+                          fontSize: '12.5px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isFixing ? '…' : 'OK'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Type de repas */}
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  {(['breakfast', 'lunch', 'dinner', 'snack'] as const).map((t) => {
+                    const labels = {
+                      breakfast: isEn ? 'Breakfast' : 'Petit-déj',
+                      lunch: isEn ? 'Lunch' : 'Déjeuner',
+                      dinner: isEn ? 'Dinner' : 'Dîner',
+                      snack: isEn ? 'Snack' : 'Collation',
+                    };
+                    const active = selectedMealType === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setSelectedMealType(t)}
+                        style={{
+                          flex: 1,
+                          padding: '8px 4px',
+                          borderRadius: '11px',
+                          background: active ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.04)',
+                          border: active ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(255, 255, 255, 0.07)',
+                          color: active ? '#FAF7F2' : 'rgba(250, 247, 242, 0.55)',
+                          fontSize: '11.5px',
+                          fontWeight: active ? 600 : 500,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {labels[t]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Bouton Ajouter au journal (blanc sobre) */}
+                <button
+                  type="button"
+                  onClick={handleSaveMeal}
+                  style={{
+                    width: '100%',
+                    padding: '14px',
+                    borderRadius: '15px',
+                    background: saveSuccess ? 'rgba(34, 197, 94, 0.18)' : '#FAF7F2',
+                    border: saveSuccess ? '1px solid rgba(34, 197, 94, 0.45)' : 'none',
+                    color: saveSuccess ? '#4ADE80' : '#040605',
+                    fontSize: '14.5px',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {saveSuccess ? (
+                    <>
+                      <Check size={17} />
+                      {isEn ? 'Added to Journal' : 'Ajouté au journal'}
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={17} />
+                      {isEn ? 'Add to Journal' : 'Ajouter au journal'}
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingBottom: '16px' }}>
+      <div
+        className="screen-container"
+        style={{
+          padding: 'max(calc(env(safe-area-inset-top, 14px) + 10px), 54px) 16px 110px 16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              resetScanner();
+              setActiveTab('scan');
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '7px 12px 7px 8px',
+              borderRadius: '999px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              color: '#FAF7F2',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <ChevronLeft size={16} />
+            <span>{isEn ? 'Scanner' : 'Scanner'}</span>
+          </button>
+          <span style={{ fontSize: '16px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.2px' }}>
+            {isEn ? 'Journal' : 'Journal'}
+          </span>
+          <div style={{ width: '82px' }} />
+        </div>
         {innerBody}
       </div>
     );
@@ -2093,22 +2958,16 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                 boxShadow: isMono ? 'none' : '0 0 12px rgba(192, 132, 252, 0.22)',
               }}
             >
-              <Sparkles size={16} color={accent} strokeWidth={1.8} />
+              <Utensils size={16} color="#FAF7F2" strokeWidth={1.8} />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '17px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.3px' }}>
-                  Aurelius
-                </span>
-                <span style={{ fontSize: '13px', fontWeight: 400, color: 'rgba(250, 247, 242, 0.45)' }}>
-                  ·
-                </span>
-                <span style={{ fontSize: '14px', fontWeight: 600, color: 'rgba(250, 247, 242, 0.88)' }}>
+                <span style={{ fontSize: '16px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.3px' }}>
                   Nutrition
                 </span>
               </div>
-              <span style={{ fontSize: '11px', color: 'rgba(250, 247, 242, 0.55)' }}>
-                {isEn ? 'Biological Vision & Aurel Balance' : 'Vision Biologique & Équilibre Aurel'}
+              <span style={{ fontSize: '11px', color: 'rgba(250, 247, 242, 0.5)' }}>
+                {isEn ? 'Scanner & Journal' : 'Scanner & Journal'}
               </span>
             </div>
           </div>

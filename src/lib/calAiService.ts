@@ -73,8 +73,10 @@ export function getYukaMeta(score: number, isEn = false): {
   };
 }
 
-function normalizeYukaBlock(raw: any, fallbackScore = 80, isEn = false): YukaAnalysis {
-  const score = Math.max(0, Math.min(100, Math.round(Number(raw?.score ?? fallbackScore) || fallbackScore)));
+function normalizeYukaBlock(raw: any, fallbackScore = 50, isEn = false): YukaAnalysis {
+  const parsedScore = Number(raw?.score);
+  const safeScore = Number.isFinite(parsedScore) ? parsedScore : fallbackScore;
+  const score = Math.max(0, Math.min(100, Math.round(safeScore)));
   const meta = getYukaMeta(score, isEn);
   const mapCriteria = (arr: any): YukaCriterion[] =>
     Array.isArray(arr)
@@ -140,19 +142,45 @@ function buildResultFromParsed(
   }
 ): CalAiAnalysisResult {
   const isEn = (options.language || 'fr') === 'en';
+  const rawName = String(parsed?.mealName || '').trim();
+  const totalCalories = Math.max(0, Math.round(Number(parsed?.totalCalories) || 0));
+  const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+  const looksNonFoodName = /non[\s-]?alimentaire|non[\s-]?food|not\s+food|no\s+food|aucun\s+aliment|pas\s+d['’]aliment|image\s+non/i.test(rawName);
+  const isEmptyNonFood =
+    parsed?.isFood === false ||
+    looksNonFoodName ||
+    (options.sourceType !== 'text' &&
+      totalCalories === 0 &&
+      rawItems.length === 0 &&
+      !parsed?.yuka?.barcode &&
+      !parsed?.yuka?.brand &&
+      !/eau|water|caf[ée]|coffee|th[ée]|tea|zero|z[ée]ro/i.test(rawName));
+
+  if (isEmptyNonFood) {
+    const err = new Error(
+      isEn
+        ? 'No food or product detected in this image.'
+        : 'Aucun aliment détecté sur cette image.'
+    );
+    (err as any).code = 'NOT_FOOD';
+    throw err;
+  }
+
   const todayStr = options.dateKey || getLocalDateKey();
   const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const score = Math.max(0, Math.min(100, Math.round(Number(parsed.yuka?.score ?? parsed.healthScore ?? 80) || 80)));
+  const candidateScore = parsed?.yuka?.score ?? parsed?.healthScore;
+  const numScore = candidateScore !== undefined && candidateScore !== null ? Number(candidateScore) : NaN;
+  const score = Number.isFinite(numScore) ? Math.max(0, Math.min(100, Math.round(numScore))) : 50;
 
   return {
     id: options.existingId || `calai-${Date.now()}`,
     timestamp: timeStr,
     dateKey: todayStr,
     mealType: options.mealType || detectDefaultMealType(),
-    mealName: parsed.mealName || (isEn ? 'Balanced Meal' : 'Plat Équilibré'),
+    mealName: rawName || (isEn ? 'Meal' : 'Repas'),
     sourceType: options.sourceType || 'plate',
     imageUrl: options.imageUrl,
-    totalCalories: Math.max(0, Math.round(Number(parsed.totalCalories) || 0)),
+    totalCalories,
     macros: {
       protein: Math.max(0, Math.round(Number(parsed.macros?.protein) || 0)),
       carbs: Math.max(0, Math.round(Number(parsed.macros?.carbs) || 0)),
@@ -422,12 +450,14 @@ export async function analyzeMealWithCalAi(
 ): Promise<CalAiAnalysisResult> {
   const isEn = (options.language || 'fr') === 'en';
   const prompt = isEn
-    ? `You are "Aurelius Nutrition Vision" (Cal AI + Yuka-grade quality engine). Analyze the food photo and return ONLY valid JSON (no markdown) matching:
+    ? `Analyze the photo. FIRST check if it actually shows food, a drink, or a food product. If NOT (e.g. people, concert, landscape, screen, object, flag, etc.), return ONLY {"isFood": false}.
+If it IS food/drink, return ONLY valid JSON (no markdown) matching:
 ${YUKA_JSON_SCHEMA_EN}
-IMPORTANT: ALL text values (mealName, items[].name, items[].portion, positives, negatives, additives[].name, alternatives, advice) MUST be written in English. Be accurate on portions, cooking oils, sauces, Yuka score (0-100), and healthier alternatives if score < 70.`
-    : `Tu es "Aurelius Nutrition Vision" (moteur Cal AI + notation qualité type Yuka). Analyse la photo du plat et retourne UNIQUEMENT un JSON valide (sans markdown) conforme à :
+Add "isFood": true. ALL text values MUST be written in English. Be accurate on portions, cooking oils, sauces, quality score (0-100), and healthier alternatives if score < 70.`
+    : `Analyse cette photo. VÉRIFIE D'ABORD s'il s'agit vraiment de nourriture, d'une boisson ou d'un produit alimentaire. Si NON (personne, concert, paysage, objet, écran, drapeau, etc.), retourne UNIQUEMENT {"isFood": false}.
+Si OUI, retourne UNIQUEMENT un JSON valide (sans markdown) conforme à :
 ${YUKA_JSON_SCHEMA_FR}
-Sois réaliste sur les portions visibles, les huiles/sauces, la note Yuka sur 100, les points positifs/négatifs, les additifs éventuels et des alternatives plus saines si le score < 70.`;
+Ajoute "isFood": true. Sois réaliste sur les portions visibles, les huiles/sauces, la note qualité sur 100, les points positifs/négatifs, les additifs éventuels et des alternatives plus saines si le score < 70.`;
 
   try {
     const parsed = await callGeminiNutritionJson([
@@ -439,11 +469,12 @@ Sois réaliste sur les portions visibles, les huiles/sauces, la note Yuka sur 10
       sourceType: 'plate',
       imageUrl: imagePayload.dataUrl,
     });
-  } catch {
+  } catch (err: any) {
+    if (err?.code === 'NOT_FOOD') throw err;
     throw new Error(
       isEn
-        ? 'Aurelius Nutrition could not analyze the meal. Please take a closer photo and retry.'
-        : 'Aurelius Nutrition n’a pas pu analyser le plat. Veuillez reprendre une photo bien éclairée et réessayer.'
+        ? 'Could not analyze the image. Please take a clearer photo and retry.'
+        : 'Impossible d’analyser l’image. Reprends une photo nette et réessaie.'
     );
   }
 }
@@ -594,9 +625,11 @@ export async function analyzeProductYuka(params: {
 
   // 2. Gemini Vision / Text Yuka analysis (reads barcode, nutrition table, ingredients list, or product name)
   const prompt = isEn
-    ? `You are "Aurelius Yuka Scanner". Read the product photo (packaging, nutrition label, ingredients, or barcode) or product query "${query}" and return ONLY valid JSON (no markdown) with a real Yuka-style 0-100 quality score, Nutri-Score (A-E), NOVA (1-4), additives (E-numbers + risk: low/moderate/high), positives, negatives, and 2 healthier alternatives if score < 70. ALL text values MUST be in English:
+    ? `Inspect the photo or query "${query}". FIRST check if it is actually a food/drink/cosmetic product or meal. If the photo is NOT food or a product, return ONLY {"isFood": false}.
+Otherwise return ONLY valid JSON (no markdown) with "isFood": true, a real 0-100 quality score, Nutri-Score (A-E), NOVA (1-4), additives (E-numbers + risk: low/moderate/high), positives, negatives, and 2 healthier alternatives if score < 70. ALL text values MUST be in English:
 ${YUKA_JSON_SCHEMA_EN}`
-    : `Tu es "Aurelius Yuka Scanner". Lis la photo du produit (emballage, tableau nutritionnel, liste d'ingrédients ou code-barres) ou la recherche "${query}" et retourne UNIQUEMENT un JSON valide (sans markdown) avec une vraie note Yuka 0-100, Nutri-Score (A-E), NOVA (1-4), additifs (codes E + risque low/moderate/high), qualités (positives), défauts (negatives) et 2 alternatives plus saines si score < 70 :
+    : `Analyse cette photo ou recherche "${query}". VÉRIFIE D'ABORD qu'il s'agit bien d'un produit alimentaire, d'une boisson ou d'un plat. Si la photo n'est PAS alimentaire, retourne UNIQUEMENT {"isFood": false}.
+Sinon retourne UNIQUEMENT un JSON valide (sans markdown) avec "isFood": true, une vraie note qualité 0-100, Nutri-Score (A-E), NOVA (1-4), additifs (codes E + risque low/moderate/high), qualités (positives), défauts (negatives) et 2 alternatives plus saines si score < 70 :
 ${YUKA_JSON_SCHEMA_FR}`;
 
   const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [{ text: prompt }];

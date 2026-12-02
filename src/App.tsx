@@ -154,7 +154,7 @@ const AppInner: React.FC = () => {
   return (
     <div className="studio-viewport" style={{ padding: 0, background: '#040605' }}>
       <IPhoneFrame
-        header={!isLiveRunningViewOpen ? <AppHeader /> : null}
+        header={!isLiveRunningViewOpen && tab !== 'nutrition' ? <AppHeader /> : null}
         overlay={
           <>
             {!isLiveRunningViewOpen && <TabBar />}
@@ -193,13 +193,7 @@ const AppInner: React.FC = () => {
           )}
           {visitedTabs.has('nutrition') && (
             <div className={tab === 'nutrition' ? 'apple-tab-view' : undefined} style={{ display: tab === 'nutrition' ? 'block' : 'none' }}>
-              <div className="screen-container" style={{ padding: '0 16px 24px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ paddingTop: '10px' }}>
-                  <span className="header-subtitle">Aurelius · Vision Biologique</span>
-                  <h1 className="header-title">Nutrition</h1>
-                </div>
-                <CalAiModal embedded />
-              </div>
+              <CalAiModal embedded isActive={tab === 'nutrition'} />
             </div>
           )}
           {visitedTabs.has('cycle') && (

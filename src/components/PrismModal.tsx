@@ -11,10 +11,10 @@ interface PrismModalProps {
 }
 
 export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
-  const { profile, selectedDay, language, weekData, isFirstLaunch, openModal, cardThemeMode } = useApp();
+  const { profile, selectedDay, language, weekData, isFirstLaunch, openModal } = useApp();
   const { isClosing, handleClose } = useModalAnimation(onClose);
   const isEn = language === 'en';
-  const isMono = cardThemeMode === 'monochrome';
+  const isMono = true;
   const initialViewportHeightRef = useRef<number>(
     typeof window !== 'undefined' ? window.innerHeight : 844
   );
@@ -247,8 +247,8 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                 }}
               >
                 {isEn
-                  ? 'Biological AI · Aurel Ring One'
-                  : 'Intelligence Bio · Aurel Ring One'}
+                  ? 'Assistant · Aurel Ring One'
+                  : 'Assistant · Aurel Ring One'}
               </span>
             </div>
           </div>
