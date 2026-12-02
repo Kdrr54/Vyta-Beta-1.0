@@ -9,6 +9,7 @@
   "ios": {
     "scheme": "Aurel",
     "teamId": "ZCU3WN2ZW4",
+    "backgroundColor": "#040605",
     "contentInset": "never",
     "allowsLinkPreview": false,
     "scrollEnabled": false
