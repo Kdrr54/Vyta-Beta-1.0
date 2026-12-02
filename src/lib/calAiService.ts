@@ -528,11 +528,12 @@ function computeOpenFoodFactsYuka(p: any, barcode: string, isEn: boolean): CalAi
   const positives: YukaCriterion[] = [];
   const negatives: YukaCriterion[] = [];
 
-  if (prot100 >= 8) positives.push({ label: isEn ? 'Protein' : 'Protéines', value: `${prot100}g / 100g`, detail: isEn ? 'Rich in protein' : 'Bonne teneur en protéines' });
-  if (fiber100 >= 3.5) positives.push({ label: isEn ? 'Fiber' : 'Fibres', value: `${fiber100}g / 100g`, detail: isEn ? 'Good fiber source' : 'Riche en fibres' });
-  if (sugar100 <= 5) positives.push({ label: isEn ? 'Low Sugar' : 'Peu sucré', value: `${sugar100}g / 100g`, detail: isEn ? 'Low glycemic impact' : 'Faible teneur en sucres' });
-  if (satFat100 <= 2) positives.push({ label: isEn ? 'Saturated Fat' : 'Graisses saturées', value: `${satFat100}g / 100g`, detail: isEn ? 'Low saturated fat' : 'Faible en acides gras saturés' });
-  if (additives.length === 0) positives.push({ label: isEn ? 'No Additives' : 'Sans additif', value: '0', detail: isEn ? 'Clean ingredient list' : 'Liste d’ingrédients propre' });
+  if (kcal100 <= 50) positives.push({ label: 'Calories', value: `${kcal100} kcal`, detail: kcal100 === 0 ? (isEn ? 'Zero calories' : 'Aucune calorie') : (isEn ? 'Low calorie' : 'Peu calorique') });
+  if (prot100 >= 8) positives.push({ label: isEn ? 'Protein' : 'Protéines', value: `${prot100}g`, detail: isEn ? 'Rich in protein' : 'Bonne teneur en protéines' });
+  if (fiber100 >= 3.5) positives.push({ label: isEn ? 'Fiber' : 'Fibres', value: `${fiber100}g`, detail: isEn ? 'Good fiber source' : 'Riche en fibres' });
+  if (sugar100 <= 5) positives.push({ label: isEn ? 'Sugar' : 'Sucre', value: `${sugar100}g`, detail: sugar100 === 0 ? (isEn ? 'No sugar' : 'Pas de sucre') : (isEn ? 'Low sugar' : 'Peu sucré') });
+  if (satFat100 <= 2) positives.push({ label: isEn ? 'Saturated Fat' : 'Graisses saturées', value: `${satFat100}g`, detail: satFat100 === 0 ? (isEn ? 'No saturated fat' : 'Pas de graisse saturée') : (isEn ? 'Low saturated fat' : 'Faible en graisses saturées') });
+  if (additives.length === 0) positives.push({ label: isEn ? 'Additives' : 'Sans additif', value: '0', detail: isEn ? 'Clean ingredient list' : 'Aucun additif détecté' });
   if (isOrganic) positives.push({ label: 'Bio', value: 'AB / EU', detail: isEn ? 'Certified organic' : 'Issu de l’agriculture biologique' });
 
   if (sugar100 > 12.5) negatives.push({ label: isEn ? 'Sugar' : 'Sucres', value: `${sugar100}g / 100g`, detail: isEn ? 'Too sweet' : 'Trop sucré' });
@@ -551,9 +552,9 @@ function computeOpenFoodFactsYuka(p: any, barcode: string, isEn: boolean): CalAi
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     dateKey: getLocalDateKey(),
     mealType: detectDefaultMealType(),
-    mealName: brand ? `${name} · ${brand}` : name,
+    mealName: name,
     sourceType: 'yuka',
-    imageUrl: p.image_front_small_url || p.image_url,
+    imageUrl: p.image_front_small_url || p.image_front_url || p.image_url,
     totalCalories: kcal100,
     macros: {
       protein: Math.round(prot100),

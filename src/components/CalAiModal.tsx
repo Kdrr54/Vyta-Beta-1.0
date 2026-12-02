@@ -92,6 +92,10 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
   const [scanMode, setScanMode] = useState<'plate' | 'yuka' | 'text'>('plate');
   const [torchOn, setTorchOn] = useState<boolean>(false);
   const [showTextSheet, setShowTextSheet] = useState<boolean>(false);
+  const [sheetExpanded, setSheetExpanded] = useState<boolean>(false);
+  const [isBarcodeFetching, setIsBarcodeFetching] = useState<boolean>(false);
+  const lastScannedCodeRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+  const touchStartYRef = useRef<number | null>(null);
   const [mealTextInput, setMealTextInput] = useState<string>('');
   const [yukaCameraReady, setYukaCameraReady] = useState<boolean>(false);
   const [yukaCameraError, setYukaCameraError] = useState<boolean>(false);
@@ -171,6 +175,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
               dateKey: activeDateKey,
             });
       setCurrentResult(result);
+      setSheetExpanded(true);
     } catch (err: any) {
       console.error('[Nutrition] Erreur analyse:', err);
       setErrorMessage(
@@ -200,6 +205,28 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
     setSaveSuccess(false);
     setFixTargetId(null);
     setShowTextSheet(false);
+    setSheetExpanded(false);
+    setIsBarcodeFetching(false);
+    lastScannedCodeRef.current = { code: '', at: 0 };
+  };
+
+  const playScanBeep = () => {
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1180, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.08);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.09);
+      setTimeout(() => ctx.close().catch(() => {}), 180);
+    } catch (_) {}
   };
 
   const stopYukaCamera = () => {
@@ -224,7 +251,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
       activeTab === 'scan' &&
       (scanMode === 'yuka' || scanMode === 'plate') &&
       !isScanning &&
-      !currentResult &&
+      !(currentResult && sheetExpanded) &&
       !currentImagePreview &&
       !showTextSheet &&
       !errorMessage;
@@ -243,7 +270,11 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
           return;
         }
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
           audio: false,
         });
         if (cancelled) {
@@ -288,24 +319,27 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
               const vw = vid.videoWidth || 640;
               const vh = vid.videoHeight || 480;
               // Crop to central scan reticle for fast & accurate curved-package decoding
-              const cw = Math.round(vw * 0.8);
-              const ch = Math.round(vh * 0.55);
+              const cw = Math.round(vw * 0.82);
+              const ch = Math.round(vh * 0.56);
               const sx = Math.round((vw - cw) / 2);
               const sy = Math.round((vh - ch) / 2);
-              scanCanvas.width = Math.min(720, cw);
+              scanCanvas.width = Math.min(800, cw);
               scanCanvas.height = Math.round((scanCanvas.width * ch) / Math.max(1, cw));
               scanCtx.drawImage(vid, sx, sy, cw, ch, 0, 0, scanCanvas.width, scanCanvas.height);
 
               const result = reader.decodeFromCanvas(scanCanvas);
               const rawCode = result?.getText()?.trim();
               if (rawCode && /^\d{8,14}$/.test(rawCode)) {
+                const now = Date.now();
+                if (lastScannedCodeRef.current.code === rawCode && now - lastScannedCodeRef.current.at < 4500) {
+                  return;
+                }
+                lastScannedCodeRef.current = { code: rawCode, at: now };
                 try { navigator.vibrate?.(25); } catch (_) {}
-                stopYukaCamera();
-                setIsScanning(true);
+                playScanBeep();
+                setIsBarcodeFetching(true);
                 setErrorMessage(null);
-                setCurrentResult(null);
                 setSaveSuccess(false);
-                setScanStep(isEn ? `Barcode ${rawCode} detected...` : `Code-barres ${rawCode} détecté…`);
                 try {
                   const res = await analyzeProductYuka({
                     barcodeOrQuery: rawCode,
@@ -313,11 +347,16 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                     mealType: selectedMealType,
                     dateKey: activeDateKey,
                   });
-                  setCurrentResult(res);
+                  if (!cancelled) {
+                    setCurrentResult(res);
+                    setSheetExpanded(false);
+                  }
                 } catch (err: any) {
-                  setErrorMessage(err?.message || (isEn ? 'Product not found.' : 'Produit introuvable.'));
+                  if (!cancelled) {
+                    setErrorMessage(err?.message || (isEn ? 'Product not found.' : 'Produit introuvable.'));
+                  }
                 } finally {
-                  setIsScanning(false);
+                  if (!cancelled) setIsBarcodeFetching(false);
                 }
               }
             } catch (_) {
@@ -325,7 +364,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             } finally {
               decoding = false;
             }
-          }, 240);
+          }, 170);
         } catch (_) {}
       } catch {
         if (!cancelled) setYukaCameraError(true);
@@ -336,7 +375,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
       cancelled = true;
       stopYukaCamera();
     };
-  }, [isActive, activeTab, scanMode, isScanning, currentResult, currentImagePreview, showTextSheet, errorMessage]);
+  }, [isActive, activeTab, scanMode, isScanning, currentResult, sheetExpanded, currentImagePreview, showTextSheet, errorMessage]);
 
   const captureYukaFrame = async () => {
     const vid = yukaVideoRef.current;
@@ -385,6 +424,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
         dateKey: activeDateKey,
       });
       setCurrentResult(result);
+      setSheetExpanded(true);
     } catch (err: any) {
       setErrorMessage(err?.message || (isEn ? 'Analysis failed.' : 'Échec de l’analyse.'));
     } finally {
@@ -2209,24 +2249,61 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             </button>
           </div>
 
-          {/* Viseur minimaliste 4 coins blancs (style Yuka) */}
-          {!currentImagePreview && !currentResult && !isScanning && !showTextSheet && !errorMessage && (
+          {/* Viseur minimaliste 4 coins blancs (style Yuka — reste visible tant que la fiche complète n'est pas ouverte) */}
+          {!currentImagePreview && !(currentResult && sheetExpanded) && !isScanning && !showTextSheet && !errorMessage && (
             <div
               style={{
                 position: 'absolute',
-                top: '46%',
+                top: currentResult && !sheetExpanded ? '40%' : '46%',
                 left: '50%',
                 transform: 'translate(-50%, -50%)',
                 width: 'min(74vw, 276px)',
                 height: 'min(54vw, 210px)',
                 pointerEvents: 'none',
                 zIndex: 25,
+                transition: 'top 240ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
               <div style={{ position: 'absolute', top: 0, left: 0, width: '34px', height: '34px', borderTop: '3.5px solid rgba(255, 255, 255, 0.94)', borderLeft: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '18px 0 0 0' }} />
               <div style={{ position: 'absolute', top: 0, right: 0, width: '34px', height: '34px', borderTop: '3.5px solid rgba(255, 255, 255, 0.94)', borderRight: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 18px 0 0' }} />
               <div style={{ position: 'absolute', bottom: 0, left: 0, width: '34px', height: '34px', borderBottom: '3.5px solid rgba(255, 255, 255, 0.94)', borderLeft: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 0 0 18px' }} />
               <div style={{ position: 'absolute', bottom: 0, right: 0, width: '34px', height: '34px', borderBottom: '3.5px solid rgba(255, 255, 255, 0.94)', borderRight: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 0 18px 0' }} />
+            </div>
+          )}
+
+          {/* Micro-indicateur discret quand un code-barres vient d'être lu */}
+          {isBarcodeFetching && !sheetExpanded && (
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                bottom: '116px',
+                transform: 'translateX(-50%)',
+                padding: '9px 16px',
+                borderRadius: '999px',
+                background: 'rgba(18, 19, 22, 0.86)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '9px',
+                zIndex: 35,
+              }}
+            >
+              <div
+                style={{
+                  width: '14px',
+                  height: '14px',
+                  borderRadius: '50%',
+                  border: '2px solid rgba(255, 255, 255, 0.2)',
+                  borderTopColor: '#FAF7F2',
+                  animation: 'aurelSpin 0.7s linear infinite',
+                }}
+              />
+              <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#FAF7F2' }}>
+                {isEn ? 'Loading product…' : 'Recherche du produit…'}
+              </span>
             </div>
           )}
 
@@ -2325,8 +2402,8 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             </div>
           )}
 
-          {/* Contrôles bas flottants (au-dessus de la TabBar) : Galerie · Déclencheur · Texte */}
-          {!currentResult && !isScanning && !showTextSheet && !errorMessage && (
+          {/* Contrôles bas flottants (mode Plat uniquement — en mode Article, scan auto pur façon Yuka) */}
+          {scanMode === 'plate' && !currentResult && !isScanning && !showTextSheet && !errorMessage && (
             <div
               style={{
                 position: 'absolute',
@@ -2513,15 +2590,127 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             </div>
           )}
 
-          {/* Fiche Résultat en Bottom Sheet façon Yuka (au-dessus de la TabBar) */}
-          {currentResult && yukaMeta && (
+          {/* Mini-carte flottante façon Yuka (caméra toujours live derrière — tap ou glisser vers le haut pour ouvrir) */}
+          {currentResult && yukaMeta && !sheetExpanded && (
+            <div
+              onClick={() => setSheetExpanded(true)}
+              onTouchStart={(e) => {
+                touchStartYRef.current = e.touches[0]?.clientY ?? null;
+              }}
+              onTouchEnd={(e) => {
+                const startY = touchStartYRef.current;
+                const endY = e.changedTouches[0]?.clientY ?? null;
+                touchStartYRef.current = null;
+                if (startY !== null && endY !== null) {
+                  if (startY - endY > 28) setSheetExpanded(true);
+                  else if (endY - startY > 45) resetScanner();
+                }
+              }}
+              style={{
+                position: 'absolute',
+                left: '14px',
+                right: '14px',
+                bottom: '98px',
+                borderRadius: '24px',
+                background: '#141517',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                boxShadow: '0 16px 40px rgba(0, 0, 0, 0.78)',
+                padding: '10px 14px 14px 14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                cursor: 'pointer',
+                zIndex: 55,
+              }}
+            >
+              <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+                <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.22)' }} />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '13px' }}>
+                {currentResult.imageUrl ? (
+                  <img
+                    src={currentResult.imageUrl}
+                    alt={currentResult.mealName}
+                    style={{
+                      width: '58px',
+                      height: '72px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      background: '#0A0B0D',
+                      flexShrink: 0,
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '58px',
+                      height: '72px',
+                      borderRadius: '12px',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ScanBarcode size={22} color="rgba(250, 247, 242, 0.5)" />
+                  </div>
+                )}
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: '15.5px',
+                      fontWeight: 700,
+                      color: '#FAF7F2',
+                      letterSpacing: '-0.25px',
+                      lineHeight: 1.25,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {currentResult.mealName}
+                  </div>
+                  {currentResult.yuka?.brand && (
+                    <div style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '2px' }}>
+                      {currentResult.yuka.brand}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '7px' }}>
+                    <span
+                      style={{
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '50%',
+                        background: yukaMeta.color,
+                        display: 'inline-block',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#FAF7F2' }}>
+                      {yukaScore}/100
+                    </span>
+                    <span style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.6)', fontWeight: 500 }}>
+                      {yukaMeta.label}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Fiche complète en Bottom Sheet façon Yuka (ouverte au tap/glissement sur la mini-carte) */}
+          {currentResult && yukaMeta && sheetExpanded && (
             <div
               style={{
                 position: 'absolute',
                 left: 0,
                 right: 0,
                 bottom: 0,
-                maxHeight: '76dvh',
+                height: '86dvh',
                 borderRadius: '28px 28px 0 0',
                 background: '#111214',
                 borderTop: '1px solid rgba(255, 255, 255, 0.12)',
@@ -2531,8 +2720,26 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                 zIndex: 55,
               }}
             >
-              <div style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '10px 0 4px 0' }}>
-                <div style={{ width: '36px', height: '4px', borderRadius: '2px', background: 'rgba(255, 255, 255, 0.2)' }} />
+              <div
+                onClick={() => {
+                  if (scanMode === 'yuka') setSheetExpanded(false);
+                  else resetScanner();
+                }}
+                onTouchStart={(e) => {
+                  touchStartYRef.current = e.touches[0]?.clientY ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  const startY = touchStartYRef.current;
+                  const endY = e.changedTouches[0]?.clientY ?? null;
+                  touchStartYRef.current = null;
+                  if (startY !== null && endY !== null && endY - startY > 40) {
+                    if (scanMode === 'yuka') setSheetExpanded(false);
+                    else resetScanner();
+                  }
+                }}
+                style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '11px 0 6px 0', cursor: 'pointer' }}
+              >
+                <div style={{ width: '38px', height: '4px', borderRadius: '2px', background: 'rgba(255, 255, 255, 0.24)' }} />
               </div>
 
               <div
@@ -2544,18 +2751,32 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                   gap: '14px',
                 }}
               >
-                {/* Header produit / plat */}
+                {/* Header produit / plat avec photo façon Yuka */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                  {currentResult.imageUrl && (
+                    <img
+                      src={currentResult.imageUrl}
+                      alt={currentResult.mealName}
+                      style={{
+                        width: '62px',
+                        height: '78px',
+                        borderRadius: '13px',
+                        objectFit: 'cover',
+                        background: '#0A0B0D',
+                        flexShrink: 0,
+                      }}
+                    />
+                  )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.3px', lineHeight: 1.25 }}>
                       {currentResult.mealName}
                     </div>
                     {currentResult.yuka?.brand && (
-                      <div style={{ fontSize: '12px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '2px' }}>
+                      <div style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '2px' }}>
                         {currentResult.yuka.brand}
                       </div>
                     )}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '8px', flexWrap: 'wrap' }}>
                       <span
                         style={{
                           width: '10px',
@@ -2565,7 +2786,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                           display: 'inline-block',
                         }}
                       />
-                      <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#FAF7F2' }}>
+                      <span style={{ fontSize: '14px', fontWeight: 700, color: '#FAF7F2' }}>
                         {yukaScore}/100
                       </span>
                       <span style={{ fontSize: '13px', color: yukaMeta.color, fontWeight: 500 }}>
@@ -2591,7 +2812,10 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
 
                   <button
                     type="button"
-                    onClick={resetScanner}
+                    onClick={() => {
+                      if (scanMode === 'yuka') setSheetExpanded(false);
+                      else resetScanner();
+                    }}
                     aria-label={isEn ? 'Close' : 'Fermer'}
                     style={{
                       width: '32px',
@@ -2641,43 +2865,108 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                   ))}
                 </div>
 
-                {/* Points positifs / négatifs / additifs */}
-                {currentResult.yuka && (currentResult.yuka.positives.length > 0 || currentResult.yuka.negatives.length > 0 || currentResult.yuka.additives.length > 0) && (
-                  <div
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: '16px',
-                      background: 'rgba(255, 255, 255, 0.035)',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                    }}
-                  >
-                    {currentResult.yuka.positives.map((p, i) => (
-                      <div key={`p-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
-                        <span style={{ color: 'rgba(250, 247, 242, 0.85)', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22C55E', flexShrink: 0 }} />
-                          {p.label}
-                        </span>
-                        <span style={{ color: 'rgba(250, 247, 242, 0.55)', fontWeight: 500 }}>{p.value}</span>
-                      </div>
-                    ))}
-                    {currentResult.yuka.negatives.map((n, i) => (
-                      <div key={`n-${i}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
-                        <span style={{ color: 'rgba(250, 247, 242, 0.85)', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#F97316', flexShrink: 0 }} />
-                          {n.label}
-                        </span>
-                        <span style={{ color: 'rgba(250, 247, 242, 0.55)', fontWeight: 500 }}>{n.value}</span>
-                      </div>
-                    ))}
-                    {currentResult.yuka.additives.length > 0 && (
-                      <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.55)', paddingTop: '4px', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}>
-                        {isEn ? 'Additives: ' : 'Additifs : '}
-                        {currentResult.yuka.additives.map((a) => `${a.code}${a.name ? ` (${a.name})` : ''}`).join(', ')}
-                      </div>
-                    )}
+                {/* Sections Qualités & Défauts façon Yuka */}
+                {currentResult.yuka && currentResult.yuka.positives.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.2px' }}>
+                        {isEn ? 'Positives' : 'Qualités'}
+                      </span>
+                      <span style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.45)' }}>
+                        {isEn ? 'per 100g' : 'pour 100g'}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        borderRadius: '16px',
+                        background: 'rgba(255, 255, 255, 0.035)',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {currentResult.yuka.positives.map((p, i) => (
+                        <div
+                          key={`p-${i}`}
+                          style={{
+                            padding: '11px 14px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '10px',
+                            borderTop: i > 0 ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
+                          }}
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                            <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#FAF7F2' }}>{p.label}</span>
+                            {p.detail && (
+                              <span style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '1px' }}>
+                                {p.detail}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                            <span style={{ fontSize: '13px', color: 'rgba(250, 247, 242, 0.72)', fontWeight: 500 }}>{p.value}</span>
+                            <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#22C55E', flexShrink: 0 }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {currentResult.yuka && (currentResult.yuka.negatives.length > 0 || currentResult.yuka.additives.length > 0) && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <span style={{ fontSize: '15px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.2px' }}>
+                      {isEn ? 'Negatives' : 'Défauts'}
+                    </span>
+                    <div
+                      style={{
+                        borderRadius: '16px',
+                        background: 'rgba(255, 255, 255, 0.035)',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {currentResult.yuka.negatives.map((n, i) => (
+                        <div
+                          key={`n-${i}`}
+                          style={{
+                            padding: '11px 14px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '10px',
+                            borderTop: i > 0 ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
+                          }}
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                            <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#FAF7F2' }}>{n.label}</span>
+                            {n.detail && (
+                              <span style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '1px' }}>
+                                {n.detail}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                            <span style={{ fontSize: '13px', color: 'rgba(250, 247, 242, 0.72)', fontWeight: 500 }}>{n.value}</span>
+                            <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#F97316', flexShrink: 0 }} />
+                          </div>
+                        </div>
+                      ))}
+                      {currentResult.yuka.additives.length > 0 && (
+                        <div
+                          style={{
+                            padding: '11px 14px',
+                            fontSize: '12px',
+                            color: 'rgba(250, 247, 242, 0.65)',
+                            borderTop: currentResult.yuka.negatives.length > 0 ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
+                          }}
+                        >
+                          <strong style={{ color: '#FAF7F2' }}>{isEn ? 'Additives: ' : 'Additifs : '}</strong>
+                          {currentResult.yuka.additives.map((a) => `${a.code}${a.name ? ` (${a.name})` : ''}`).join(', ')}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
