@@ -2007,9 +2007,10 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
       return (
         <div
           style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 20,
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            minHeight: '100dvh',
             background: '#000000',
             overflow: 'hidden',
             display: 'flex',
@@ -2801,6 +2802,9 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
       <div
         className="screen-container"
         style={{
+          height: '100%',
+          overflowY: 'auto',
+          WebkitOverflowScrolling: 'touch',
           padding: 'max(calc(env(safe-area-inset-top, 14px) + 10px), 54px) 16px 110px 16px',
           display: 'flex',
           flexDirection: 'column',

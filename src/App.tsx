@@ -192,7 +192,14 @@ const AppInner: React.FC = () => {
             </div>
           )}
           {visitedTabs.has('nutrition') && (
-            <div className={tab === 'nutrition' ? 'apple-tab-view' : undefined} style={{ display: tab === 'nutrition' ? 'block' : 'none' }}>
+            <div
+              style={{
+                display: tab === 'nutrition' ? 'block' : 'none',
+                width: '100%',
+                height: '100%',
+                position: 'relative',
+              }}
+            >
               <CalAiModal embedded isActive={tab === 'nutrition'} />
             </div>
           )}

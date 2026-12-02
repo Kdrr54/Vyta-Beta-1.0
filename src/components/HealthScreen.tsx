@@ -1130,44 +1130,6 @@ export const HealthScreen: React.FC = () => {
               <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
                 {language === 'fr' ? <>Fréquence<br />cardiaque</> : <>Heart<br />Rate</>}
               </span>
-              {isToday && ring.isConnected && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleLiveHr();
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '2px 7px',
-                    borderRadius: '999px',
-                    background: isLiveHrActive
-                      ? 'rgba(255, 69, 58, 0.25)'
-                      : 'rgba(255, 255, 255, 0.08)',
-                    border: isLiveHrActive
-                      ? '1px solid rgba(255, 69, 58, 0.7)'
-                      : '1px solid rgba(255, 255, 255, 0.16)',
-                    color: isLiveHrActive ? '#FF5A52' : 'rgba(250, 247, 242, 0.75)',
-                    fontSize: '9px',
-                    fontWeight: 700,
-                    letterSpacing: '0.06em',
-                    cursor: 'pointer',
-                  }}
-                  title={language === 'fr' ? 'Activer / Couper le BPM en direct continu' : 'Toggle continuous Live BPM'}
-                >
-                  <span
-                    style={{
-                      width: '5px',
-                      height: '5px',
-                      borderRadius: '50%',
-                      background: isLiveHrActive ? '#FF453A' : 'rgba(250, 247, 242, 0.45)',
-                    }}
-                  />
-                  <span>{isLiveHrActive ? 'LIVE ON' : 'LIVE'}</span>
-                </button>
-              )}
             </div>
             <div
               style={{
