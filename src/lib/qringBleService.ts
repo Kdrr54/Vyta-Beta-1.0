@@ -3626,8 +3626,16 @@ class QRingBleService {
       const lastActivityAt = Math.max(this.lastLiveDataAt, this.lastLiveAckAt);
       const silentMs = lastActivityAt > 0 ? now - lastActivityAt : now - this.lastLiveRearmAt;
 
-      // Re-arm Action.START quickly (5s) as soon as the ring stops streaming so sport HR stays continuous
-      if (silentMs >= 5000 && now - this.lastLiveRearmAt >= 5000) {
+      // Keep optical lock alive seamlessly with Action.CONTINUE (0x03) before the ring's ~30s timeout drops it
+      if (this.lastLiveDataAt > 0 && silentMs >= 2400 && silentMs < 5500) {
+        try {
+          await this.writeBytes(this.makePacket(0x69, [dataType, 0x03]));
+        } catch (_) {}
+        return;
+      }
+
+      // Re-arm Action.START quickly if the ring actually stopped streaming so live HR stays continuous
+      if (silentMs >= 5500 && now - this.lastLiveRearmAt >= 5000) {
         this.lastLiveRearmAt = now;
         sentFallback = false;
         try {
@@ -3638,7 +3646,7 @@ class QRingBleService {
           }
         } catch (_) {}
       }
-    }, 2000);
+    }, 1500);
 
     return ok;
   }

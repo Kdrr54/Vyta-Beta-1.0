@@ -23,7 +23,6 @@ export const HeartRateCard: React.FC<HeartRateCardProps> = ({
   const isPastDay = selectedDay < TODAY_INDEX;
 
   const [isMeasuring, setIsMeasuring] = useState(false);
-  const [countdown, setCountdown] = useState(20);
   const [justCompleted, setJustCompleted] = useState(false);
   const [measureFeedback, setMeasureFeedback] = useState<string | null>(null);
 
@@ -53,9 +52,8 @@ export const HeartRateCard: React.FC<HeartRateCardProps> = ({
 
   const isResting = displayBpm > 0 && displayBpm <= 75;
 
-  const handleStopMeasure = useCallback((completed = false) => {
+  const handleStopMeasure = useCallback((saveResult = true) => {
     setIsMeasuring(false);
-    setCountdown(20);
     qringBle.stopRealTimeHeartRate();
 
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -63,34 +61,29 @@ export const HeartRateCard: React.FC<HeartRateCardProps> = ({
     }
 
     const finalBpm = liveBpmRef.current;
-    if (completed) {
-      if (finalBpm >= 40 && finalBpm <= 200) {
-        setJustCompleted(true);
-        setMeasureFeedback(language === 'fr' ? `✓ ${finalBpm} BPM mesuré et enregistré` : `✓ ${finalBpm} BPM measured & saved`);
-        setTimeout(() => {
-          setJustCompleted(false);
-          setMeasureFeedback(null);
-        }, 4500);
-        setWeekData(prev => {
-          const next = [...prev];
-          const idx = Math.min(6, Math.max(0, selectedDay));
-          const cur = { ...(next[idx] || {}) } as DayMetrics;
-          cur.bpm = finalBpm;
-          const prevLog = Array.isArray(cur.hrLog) && cur.hrLog.length === 48 ? [...cur.hrLog] : new Array(48).fill(0);
-          const now = new Date();
-          const curHalf = Math.min(47, Math.max(0, now.getHours() * 2 + (now.getMinutes() >= 30 ? 1 : 0)));
-          prevLog[curHalf] = finalBpm;
-          cur.hrLog = prevLog;
-          cur.minBpm = cur.minBpm && cur.minBpm > 0 ? Math.min(cur.minBpm, finalBpm) : finalBpm;
-          cur.maxBpm = cur.maxBpm && cur.maxBpm > 0 ? Math.max(cur.maxBpm, finalBpm) : finalBpm;
-          if (!cur.restingBpm || cur.restingBpm === 0) cur.restingBpm = finalBpm;
-          next[idx] = cur;
-          return next;
-        });
-      } else {
-        setMeasureFeedback(language === 'fr' ? 'Pouls non détecté (gardez la bague bien serrée au doigt)' : 'No pulse detected (keep ring snug on finger)');
-        setTimeout(() => setMeasureFeedback(null), 4500);
-      }
+    if (saveResult && finalBpm >= 40 && finalBpm <= 200) {
+      setJustCompleted(true);
+      setMeasureFeedback(language === 'fr' ? `✓ ${finalBpm} BPM enregistré` : `✓ ${finalBpm} BPM saved`);
+      setTimeout(() => {
+        setJustCompleted(false);
+        setMeasureFeedback(null);
+      }, 3500);
+      setWeekData(prev => {
+        const next = [...prev];
+        const idx = Math.min(6, Math.max(0, selectedDay));
+        const cur = { ...(next[idx] || {}) } as DayMetrics;
+        cur.bpm = finalBpm;
+        const prevLog = Array.isArray(cur.hrLog) && cur.hrLog.length === 48 ? [...cur.hrLog] : new Array(48).fill(0);
+        const now = new Date();
+        const curHalf = Math.min(47, Math.max(0, now.getHours() * 2 + (now.getMinutes() >= 30 ? 1 : 0)));
+        prevLog[curHalf] = finalBpm;
+        cur.hrLog = prevLog;
+        cur.minBpm = cur.minBpm && cur.minBpm > 0 ? Math.min(cur.minBpm, finalBpm) : finalBpm;
+        cur.maxBpm = cur.maxBpm && cur.maxBpm > 0 ? Math.max(cur.maxBpm, finalBpm) : finalBpm;
+        if (!cur.restingBpm || cur.restingBpm === 0) cur.restingBpm = finalBpm;
+        next[idx] = cur;
+        return next;
+      });
     }
   }, [language, selectedDay, setWeekData]);
 
@@ -106,14 +99,13 @@ export const HeartRateCard: React.FC<HeartRateCardProps> = ({
     }
     setJustCompleted(false);
     setLiveBpm(0);
-    setCountdown(25);
     setIsMeasuring(true);
   };
 
   const handleToggleMeasure = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isMeasuring) {
-      handleStopMeasure(false);
+      handleStopMeasure(true);
     } else {
       handleStartMeasure(e);
     }
@@ -122,11 +114,11 @@ export const HeartRateCard: React.FC<HeartRateCardProps> = ({
   // Stop measure if user navigates to a past day
   useEffect(() => {
     if (isMeasuring && !isToday) {
-      handleStopMeasure(false);
+      handleStopMeasure(true);
     }
   }, [selectedDay, isToday, isMeasuring, handleStopMeasure]);
 
-  // Real-time PPG measurement lifecycle for today (25 secondes)
+  // Continuous real-time optical PPG stream (no 25s cutoff — streams every ~1s until stopped)
   useEffect(() => {
     if (!isMeasuring || !isToday) return;
     let cancelled = false;
@@ -152,24 +144,12 @@ export const HeartRateCard: React.FC<HeartRateCardProps> = ({
       }
     });
 
-    // 3. Countdown timer 25 seconds
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          handleStopMeasure(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
     return () => {
       cancelled = true;
-      clearInterval(timer);
       unsubscribe();
       qringBle.stopRealTimeHeartRate();
     };
-  }, [isMeasuring, isToday, handleStopMeasure, setLiveBpm, language]);
+  }, [isMeasuring, isToday, setLiveBpm, language]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -695,7 +675,7 @@ const beatsPerSec = Math.max(40, Math.min(220, displayBpm)) / 60;
                 animation: 'restingDotBreathe 0.8s ease-in-out infinite alternate',
               }}
             />
-            <span style={{ color: '#FF5A52', fontFamily: 'var(--font-mono)' }}>{countdown}s</span>
+            <span style={{ color: '#FF5A52', fontWeight: 700, letterSpacing: '0.4px' }}>LIVE</span>
             <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.7)' }}>
               {language === 'fr' ? 'Arrêter' : 'Stop'}
             </span>
@@ -704,7 +684,7 @@ const beatsPerSec = Math.max(40, Math.min(220, displayBpm)) / 60;
           <button
             type="button"
             onClick={handleToggleMeasure}
-            title={language === 'fr' ? 'Lancer la mesure en direct (25s)' : 'Start live measurement (25s)'}
+            title={language === 'fr' ? 'Lancer le BPM en direct continu' : 'Start continuous live BPM'}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -734,7 +714,7 @@ const beatsPerSec = Math.max(40, Math.min(220, displayBpm)) / 60;
                 animation: 'restingDotBreathe 1.5s ease-in-out infinite alternate',
               }}
             />
-            <span>{justCompleted ? (language === 'fr' ? 'Enregistré' : 'Saved') : (language === 'fr' ? 'Mesurer (25s)' : 'Measure (25s)')}</span>
+            <span>{justCompleted ? (language === 'fr' ? 'Enregistré' : 'Saved') : 'Live'}</span>
           </button>
         )}
       </div>
