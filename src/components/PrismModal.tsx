@@ -17,56 +17,161 @@ interface ChatMessage {
   time: string;
 }
 
+function pickSemanticColor(text: string): string {
+  const lower = text.toLowerCase();
+  const scoreMatch = lower.match(/(\d{1,3})\s*\/\s*100/);
+  if (scoreMatch) {
+    const val = parseInt(scoreMatch[1], 10);
+    if (val >= 75) return '#34D399';
+    if (val >= 50) return '#FBBF24';
+    return '#FB923C';
+  }
+  if (/\bbpm\b|cardiaque|pouls|heart\s*rate/.test(lower)) return '#FF5A5F';
+  if (/\bms\b|\bvrc\b|\bvfc\b|\bhrv\b|sommeil|sleep|\d+h\s*\d*/.test(lower)) return '#60A5FA';
+  if (/°c|temp|kcal|pas\b|steps\b|énerg|energy/.test(lower)) return '#FBBF24';
+  if (/spo2|oxyg|optimal|excellent|parfait|très bon|great/.test(lower)) return '#34D399';
+  return '#FFFFFF';
+}
+
+function renderInlineRich(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, pi) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      const inner = part.slice(2, -2);
+      const color = pickSemanticColor(inner);
+      return (
+        <strong
+          key={pi}
+          style={{
+            fontWeight: 700,
+            color,
+            letterSpacing: '-0.1px',
+          }}
+        >
+          {inner}
+        </strong>
+      );
+    }
+    return <React.Fragment key={pi}>{part}</React.Fragment>;
+  });
+}
+
 function renderFormattedText(raw: string): React.ReactNode {
   const lines = raw.replace(/\r\n/g, '\n').split('\n');
   return lines.map((line, li) => {
     const trimmed = line.trim();
     if (!trimmed) {
-      return <div key={li} style={{ height: '7px' }} />;
+      return <div key={li} style={{ height: '6px' }} />;
     }
-    const isBullet = /^[-*•]\s+/.test(trimmed);
-    const cleanLine = trimmed.replace(/^#{1,4}\s+/, '').replace(/^[-*•]\s+/, '');
-    const parts = cleanLine.split(/(\*\*[^*]+\*\*)/g);
-    const content = parts.map((part, pi) => {
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        return (
-          <strong key={pi} style={{ fontWeight: 600, color: '#FFFFFF' }}>
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      return <React.Fragment key={pi}>{part}</React.Fragment>;
-    });
 
-    if (isBullet) {
+    // Heading H1 / H2
+    if (/^#{1,2}\s+/.test(trimmed)) {
+      const heading = trimmed.replace(/^#{1,2}\s+/, '');
+      return (
+        <div
+          key={li}
+          style={{
+            fontSize: '17px',
+            fontWeight: 700,
+            color: '#FFFFFF',
+            letterSpacing: '-0.35px',
+            lineHeight: 1.25,
+            marginTop: li === 0 ? 0 : '8px',
+            marginBottom: '2px',
+          }}
+        >
+          {renderInlineRich(heading)}
+        </div>
+      );
+    }
+
+    // Heading H3 / H4
+    if (/^#{3,4}\s+/.test(trimmed)) {
+      const heading = trimmed.replace(/^#{3,4}\s+/, '');
+      return (
+        <div
+          key={li}
+          style={{
+            fontSize: '15.5px',
+            fontWeight: 700,
+            color: '#FAF7F2',
+            letterSpacing: '-0.25px',
+            lineHeight: 1.3,
+            marginTop: li === 0 ? 0 : '6px',
+            marginBottom: '2px',
+          }}
+        >
+          {renderInlineRich(heading)}
+        </div>
+      );
+    }
+
+    // Callout conseil (💡)
+    if (trimmed.startsWith('💡')) {
+      const body = trimmed.replace(/^💡\s*/, '');
+      return (
+        <div
+          key={li}
+          style={{
+            marginTop: '8px',
+            padding: '10px 12px',
+            borderRadius: '13px',
+            background: 'rgba(52, 211, 153, 0.08)',
+            border: '1px solid rgba(52, 211, 153, 0.22)',
+            borderLeft: '3px solid #34D399',
+            fontSize: '13px',
+            lineHeight: 1.45,
+            color: 'rgba(250, 247, 242, 0.92)',
+          }}
+        >
+          {renderInlineRich(body)}
+        </div>
+      );
+    }
+
+    // Bullet item with semantic color dot
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const cleanLine = trimmed.replace(/^[-*•]\s+/, '');
+      const dotColor = pickSemanticColor(cleanLine);
       return (
         <div
           key={li}
           style={{
             display: 'flex',
             alignItems: 'flex-start',
-            gap: '8px',
-            marginTop: '4px',
+            gap: '9px',
+            marginTop: '5px',
+            fontSize: '13.5px',
+            lineHeight: 1.48,
+            color: 'rgba(250, 247, 242, 0.84)',
           }}
         >
           <span
             style={{
-              width: '4px',
-              height: '4px',
+              width: '6px',
+              height: '6px',
               borderRadius: '50%',
-              background: 'rgba(250, 247, 242, 0.55)',
-              marginTop: '8px',
+              background: dotColor === '#FFFFFF' ? 'rgba(250, 247, 242, 0.5)' : dotColor,
+              marginTop: '7px',
               flexShrink: 0,
             }}
           />
-          <span style={{ flex: 1 }}>{content}</span>
+          <span style={{ flex: 1 }}>{renderInlineRich(cleanLine)}</span>
         </div>
       );
     }
 
     return (
-      <p key={li} style={{ margin: li === 0 ? 0 : '4px 0 0 0' }}>
-        {content}
+      <p
+        key={li}
+        style={{
+          margin: li === 0 ? 0 : '4px 0 0 0',
+          fontSize: '13.8px',
+          lineHeight: 1.5,
+          color: 'rgba(250, 247, 242, 0.86)',
+        }}
+      >
+        {renderInlineRich(trimmed)}
       </p>
     );
   });
