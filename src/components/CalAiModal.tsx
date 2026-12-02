@@ -88,8 +88,8 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
   const todayKey = getLocalDateKey();
 
   const [activeDateKey, setActiveDateKey] = useState<string>(() => selectedDateKey || todayKey);
-  const [activeTab, setActiveTab] = useState<'scan' | 'journal'>('scan');
-  const [scanMode, setScanMode] = useState<'plate' | 'yuka' | 'text'>('yuka');
+  const [activeTab, setActiveTab] = useState<'scan' | 'journal'>(() => (embedded && !initialImage ? 'journal' : 'scan'));
+  const [scanMode, setScanMode] = useState<'plate' | 'yuka' | 'text'>('plate');
   const [torchOn, setTorchOn] = useState<boolean>(false);
   const [showTextSheet, setShowTextSheet] = useState<boolean>(false);
   const [mealTextInput, setMealTextInput] = useState<string>('');
@@ -222,7 +222,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
     const shouldRun =
       isActive &&
       activeTab === 'scan' &&
-      scanMode === 'yuka' &&
+      (scanMode === 'yuka' || scanMode === 'plate') &&
       !isScanning &&
       !currentResult &&
       !currentImagePreview &&
@@ -257,7 +257,8 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
         }
         setYukaCameraReady(true);
 
-        // Pure-JS ZXing real-time barcode decoder (works 100% in iOS WKWebView where BarcodeDetector is missing)
+        // Pure-JS ZXing real-time barcode decoder (only in Article / Yuka barcode mode)
+        if (scanMode !== 'yuka') return;
         try {
           const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
             import('@zxing/browser'),
@@ -2105,7 +2106,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             }}
           />
 
-          {/* Boutons flottants haut (façon Yuka) : Torche à gauche, Journal à droite */}
+          {/* Boutons flottants haut : Retour Journal à gauche, mode Plat/Article au centre, Torche à droite */}
           <div
             style={{
               position: 'absolute',
@@ -2118,6 +2119,73 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
               zIndex: 30,
             }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                stopYukaCamera();
+                resetScanner();
+                setActiveTab('journal');
+              }}
+              aria-label={isEn ? 'Back to Journal' : 'Retour au Journal'}
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '50%',
+                background: 'rgba(20, 20, 22, 0.58)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                color: '#FAF7F2',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <ChevronLeft size={21} strokeWidth={2} />
+            </button>
+
+            <div
+              style={{
+                display: 'inline-flex',
+                padding: '3px',
+                borderRadius: '999px',
+                background: 'rgba(20, 20, 22, 0.58)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+              }}
+            >
+              {([
+                { id: 'plate', label: isEn ? 'Plate' : 'Plat' },
+                { id: 'yuka', label: isEn ? 'Product' : 'Article' },
+              ] as const).map((opt) => {
+                const active = scanMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      resetScanner();
+                      setScanMode(opt.id);
+                    }}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '999px',
+                      background: active ? '#FAF7F2' : 'transparent',
+                      border: 'none',
+                      color: active ? '#040605' : 'rgba(250, 247, 242, 0.78)',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               onClick={toggleTorch}
@@ -2138,53 +2206,6 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
               }}
             >
               {torchOn ? <Flashlight size={19} strokeWidth={1.9} /> : <FlashlightOff size={19} strokeWidth={1.8} />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                stopYukaCamera();
-                setActiveTab('journal');
-              }}
-              aria-label={isEn ? 'Journal' : 'Journal'}
-              style={{
-                height: '44px',
-                padding: '0 15px',
-                borderRadius: '999px',
-                background: 'rgba(20, 20, 22, 0.58)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)',
-                border: '1px solid rgba(255, 255, 255, 0.16)',
-                color: '#FAF7F2',
-                fontSize: '13px',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '7px',
-                cursor: 'pointer',
-              }}
-            >
-              <Utensils size={15} strokeWidth={1.8} />
-              <span>{isEn ? 'Journal' : 'Journal'}</span>
-              {dailySummary.mealCount > 0 && (
-                <span
-                  style={{
-                    minWidth: '18px',
-                    height: '18px',
-                    padding: '0 5px',
-                    borderRadius: '999px',
-                    background: '#FAF7F2',
-                    color: '#040605',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {dailySummary.mealCount}
-                </span>
-              )}
             </button>
           </div>
 
@@ -2808,38 +2829,73 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
           padding: 'max(calc(env(safe-area-inset-top, 14px) + 10px), 54px) 16px 110px 16px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '10px',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <h1 className="header-title" style={{ margin: 0 }}>
+            {isEn ? 'Nutrition' : 'Nutrition'}
+          </h1>
+          <span style={{ fontSize: '12px', color: 'rgba(250, 247, 242, 0.45)', fontWeight: 500 }}>
+            {isEn ? 'Journal' : 'Journal'}
+          </span>
+        </div>
+
+        {/* Deux choix de scan sobres : Scanner un plat | Scanner un article */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
           <button
             type="button"
             onClick={() => {
               resetScanner();
+              setScanMode('plate');
               setActiveTab('scan');
             }}
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '7px 12px 7px 8px',
-              borderRadius: '999px',
-              background: 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: '#FAF7F2',
+              padding: '13px 12px',
+              borderRadius: '16px',
+              background: '#FAF7F2',
+              border: 'none',
+              color: '#040605',
               fontSize: '13px',
               fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '7px',
               cursor: 'pointer',
             }}
           >
-            <ChevronLeft size={16} />
-            <span>{isEn ? 'Scanner' : 'Scanner'}</span>
+            <Camera size={16} strokeWidth={2} />
+            <span>{isEn ? 'Scan Plate' : 'Scanner un plat'}</span>
           </button>
-          <span style={{ fontSize: '16px', fontWeight: 700, color: '#FAF7F2', letterSpacing: '-0.2px' }}>
-            {isEn ? 'Journal' : 'Journal'}
-          </span>
-          <div style={{ width: '82px' }} />
+
+          <button
+            type="button"
+            onClick={() => {
+              resetScanner();
+              setScanMode('yuka');
+              setActiveTab('scan');
+            }}
+            style={{
+              padding: '13px 12px',
+              borderRadius: '16px',
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              color: '#FAF7F2',
+              fontSize: '13px',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '7px',
+              cursor: 'pointer',
+            }}
+          >
+            <ScanBarcode size={16} strokeWidth={2} />
+            <span>{isEn ? 'Scan Product' : 'Scanner un article'}</span>
+          </button>
         </div>
+
         {innerBody}
       </div>
     );
