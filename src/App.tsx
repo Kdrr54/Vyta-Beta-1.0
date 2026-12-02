@@ -4,6 +4,7 @@ import { IPhoneFrame } from './components/IPhoneFrame';
 import { AppHeader } from './components/AppHeader';
 import { TabBar } from './components/TabBar';
 import { HealthScreen } from './components/HealthScreen';
+import { AurelLaunchSplash } from './components/AurelLaunchSplash';
 import { TODAY_INDEX } from './data/health';
 import { installGlobalModalSheetDrag } from './hooks/useModalAnimation';
 
@@ -218,9 +219,13 @@ const AppInner: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  const [showSplash, setShowSplash] = React.useState(true);
+  const handleSplashDone = React.useCallback(() => setShowSplash(false), []);
+
   return (
     <AppProvider>
       <AppInner />
+      {showSplash && <AurelLaunchSplash onDone={handleSplashDone} />}
     </AppProvider>
   );
 };
