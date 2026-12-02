@@ -192,46 +192,6 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const initialViewportHeightRef = useRef<number>(
-    typeof window !== 'undefined' ? window.innerHeight : 844
-  );
-  const [vvLayout, setVvLayout] = useState<{ top: number; height: number | null; isKeyboard: boolean }>({
-    top: 0,
-    height: null,
-    isKeyboard: false,
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (window.innerHeight > initialViewportHeightRef.current) {
-      initialViewportHeightRef.current = window.innerHeight;
-    }
-    const checkViewport = () => {
-      const vv = window.visualViewport;
-      const curH = vv ? vv.height : window.innerHeight;
-      const baseH = Math.max(
-        initialViewportHeightRef.current,
-        window.screen?.height ? Math.min(window.innerHeight, window.screen.height) : window.innerHeight
-      );
-      const isKb = curH < baseH - 110 || window.innerHeight < baseH - 110;
-      setVvLayout({
-        top: isKb && vv ? Math.max(0, Math.round(vv.offsetTop)) : 0,
-        height: isKb ? Math.max(280, Math.round(curH)) : null,
-        isKeyboard: isKb,
-      });
-    };
-    checkViewport();
-    const vv = window.visualViewport;
-    vv?.addEventListener('resize', checkViewport);
-    vv?.addEventListener('scroll', checkViewport);
-    window.addEventListener('resize', checkViewport);
-    return () => {
-      vv?.removeEventListener('resize', checkViewport);
-      vv?.removeEventListener('scroll', checkViewport);
-      window.removeEventListener('resize', checkViewport);
-    };
-  }, []);
-
   const thinkingLabels = useMemo(
     () =>
       isEn
@@ -370,7 +330,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
   };
 
   const hasMessages = messages.length > 0;
-  const compactIdle = !hasMessages && (isFocused || vvLayout.isKeyboard);
+  const compactIdle = false;
   const canSend = input.trim().length > 0 && !isThinking;
 
   return (
@@ -382,14 +342,9 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
       style={{
         zIndex: 9100,
         position: 'fixed',
-        top: vvLayout.isKeyboard ? `${vvLayout.top}px` : 0,
-        left: 0,
-        right: 0,
-        bottom: vvLayout.isKeyboard && vvLayout.height ? 'auto' : 0,
-        height: vvLayout.isKeyboard && vvLayout.height ? `${vvLayout.height}px` : '100%',
-        paddingTop: vvLayout.isKeyboard
-          ? 'max(46px, env(safe-area-inset-top, 44px))'
-          : 'max(58px, calc(env(safe-area-inset-top, 44px) + 8px))',
+        inset: 0,
+        height: '100%',
+        paddingTop: 'max(54px, calc(env(safe-area-inset-top, 44px) + 6px))',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
@@ -448,8 +403,8 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           width: '100%',
           maxWidth: '430px',
           height: '100%',
-          maxHeight: vvLayout.isKeyboard && vvLayout.height ? '100%' : '840px',
-          borderRadius: vvLayout.isKeyboard ? '26px 26px 0 0' : '32px 32px 0 0',
+          maxHeight: '860px',
+          borderRadius: '30px 30px 0 0',
           background: '#08090B',
           overflow: 'hidden',
           display: 'flex',
@@ -794,9 +749,9 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           }}
           style={{
             flexShrink: 0,
-            padding: vvLayout.isKeyboard
-              ? '10px 14px 12px 14px'
-              : '10px 14px max(18px, env(safe-area-inset-bottom, 18px)) 14px',
+            padding: isFocused
+              ? '8px 14px 10px 14px'
+              : '8px 14px max(16px, env(safe-area-inset-bottom, 16px)) 14px',
             background: 'linear-gradient(180deg, rgba(8, 9, 11, 0) 0%, #08090B 26%)',
           }}
         >
@@ -840,8 +795,8 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                 border: 'none',
                 outline: 'none',
                 color: '#FAF7F2',
-                fontSize: '14.5px',
-                lineHeight: 1.4,
+                fontSize: '16px',
+                lineHeight: 1.38,
                 padding: '7px 0',
                 resize: 'none',
                 maxHeight: '100px',
