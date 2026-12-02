@@ -1,20 +1,92 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { useModalAnimation } from '../hooks/useModalAnimation';
 import { queryPrismAI } from '../lib/prismService';
 import { weekMetrics, TODAY_INDEX, emptyDayMetrics } from '../data/health';
-import MorphOrb from './ui/ai-thiking-orb-and-input';
-import { X, Sparkles, Camera } from 'lucide-react';
+import { AureliusOrb } from './ui/ai-thiking-orb-and-input';
+import { X, ArrowUp, RotateCcw, Copy, Check } from 'lucide-react';
 
 interface PrismModalProps {
   onClose: () => void;
 }
 
+interface ChatMessage {
+  id: string;
+  sender: 'user' | 'prism';
+  text: string;
+  time: string;
+}
+
+function renderFormattedText(raw: string): React.ReactNode {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  return lines.map((line, li) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      return <div key={li} style={{ height: '7px' }} />;
+    }
+    const isBullet = /^[-*•]\s+/.test(trimmed);
+    const cleanLine = trimmed.replace(/^#{1,4}\s+/, '').replace(/^[-*•]\s+/, '');
+    const parts = cleanLine.split(/(\*\*[^*]+\*\*)/g);
+    const content = parts.map((part, pi) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong key={pi} style={{ fontWeight: 600, color: '#FFFFFF' }}>
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <React.Fragment key={pi}>{part}</React.Fragment>;
+    });
+
+    if (isBullet) {
+      return (
+        <div
+          key={li}
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            marginTop: '4px',
+          }}
+        >
+          <span
+            style={{
+              width: '4px',
+              height: '4px',
+              borderRadius: '50%',
+              background: 'rgba(250, 247, 242, 0.55)',
+              marginTop: '8px',
+              flexShrink: 0,
+            }}
+          />
+          <span style={{ flex: 1 }}>{content}</span>
+        </div>
+      );
+    }
+
+    return (
+      <p key={li} style={{ margin: li === 0 ? 0 : '4px 0 0 0' }}>
+        {content}
+      </p>
+    );
+  });
+}
+
 export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
-  const { profile, selectedDay, language, weekData, isFirstLaunch, openModal } = useApp();
+  const { profile, selectedDay, language, weekData, isFirstLaunch } = useApp();
   const { isClosing, handleClose } = useModalAnimation(onClose);
   const isEn = language === 'en';
-  const isMono = true;
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [isThinking, setIsThinking] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState(0);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
   const initialViewportHeightRef = useRef<number>(
     typeof window !== 'undefined' ? window.innerHeight : 844
   );
@@ -32,7 +104,10 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
     const checkViewport = () => {
       const vv = window.visualViewport;
       const curH = vv ? vv.height : window.innerHeight;
-      const baseH = Math.max(initialViewportHeightRef.current, window.screen?.height ? Math.min(window.innerHeight, window.screen.height) : window.innerHeight);
+      const baseH = Math.max(
+        initialViewportHeightRef.current,
+        window.screen?.height ? Math.min(window.innerHeight, window.screen.height) : window.innerHeight
+      );
       const isKb = curH < baseH - 110 || window.innerHeight < baseH - 110;
       setVvLayout({
         top: isKb && vv ? Math.max(0, Math.round(vv.offsetTop)) : 0,
@@ -52,24 +127,85 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
     };
   }, []);
 
+  const thinkingLabels = useMemo(
+    () =>
+      isEn
+        ? ['Thinking…', 'Reading biometrics…', 'Analyzing…', 'Composing…']
+        : ['Réflexion…', 'Lecture biométrique…', 'Analyse…', 'Rédaction…'],
+    [isEn]
+  );
+
+  useEffect(() => {
+    if (!isThinking) {
+      setThinkingStep(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setThinkingStep((s) => (s + 1) % thinkingLabels.length);
+    }, 1150);
+    return () => window.clearInterval(id);
+  }, [isThinking, thinkingLabels.length]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    });
+  }, [messages.length, isThinking]);
+
   const dayData =
     (weekData && weekData[selectedDay]) ||
     (isFirstLaunch ? emptyDayMetrics : weekMetrics[selectedDay] || weekMetrics[TODAY_INDEX]);
   const dayName = isEn ? 'Today' : "Aujourd'hui";
 
-  const handleAskAurelius = async (question: string): Promise<string> => {
-    const text = question.trim();
-    if (!text) return '';
+  const telemetryLine = useMemo(() => {
+    const parts: string[] = [];
+    if (dayData?.bpm > 0) parts.push(`${dayData.bpm} bpm`);
+    if (dayData?.hrv > 0) parts.push(`VRC ${dayData.hrv} ms`);
+    if (dayData?.score > 0) parts.push(`${dayData.score}/100`);
+    return parts.length > 0 ? parts.join(' · ') : 'Aurel Ring One';
+  }, [dayData?.bpm, dayData?.hrv, dayData?.score]);
 
-    if (
-      text.toLowerCase().includes('cal ai') ||
-      text.toLowerCase().includes('scanner mon plat') ||
-      text.toLowerCase().includes('scan meal')
-    ) {
-      handleClose();
-      setTimeout(() => openModal('calai'), 180);
-      return isEn ? 'Opening Aurelius Nutrition scanner...' : 'Ouverture du scanner nutritionnel...';
+  const quickSuggestions = useMemo(
+    () =>
+      isEn
+        ? [
+            { title: 'Recovery check', prompt: 'How is my recovery today?' },
+            { title: 'Sleep analysis', prompt: 'Analyze my sleep quality last night.' },
+            { title: 'Training advice', prompt: 'Can I train hard today?' },
+            { title: 'HR & HRV', prompt: 'What do my heart rate and HRV say?' },
+          ]
+        : [
+            { title: 'Ma récupération', prompt: 'Comment est ma récupération aujourd’hui ?' },
+            { title: 'Analyse du sommeil', prompt: 'Analyse ma nuit et mon sommeil.' },
+            { title: 'Conseil séance', prompt: 'Puis-je m’entraîner intensément aujourd’hui ?' },
+            { title: 'FC & VRC', prompt: 'Que disent ma fréquence cardiaque et ma VRC ?' },
+          ],
+    [isEn]
+  );
+
+  const sendMessage = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || isThinking) return;
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      sender: 'user',
+      text,
+      time: nowTime,
+    };
+
+    const historyForApi = messages.map((m) => ({ sender: m.sender, text: m.text }));
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.blur();
     }
+    setIsFocused(false);
+    setIsThinking(true);
 
     try {
       const response = await queryPrismAI({
@@ -79,26 +215,58 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
         dayName,
         isToday: selectedDay === TODAY_INDEX,
         language,
-        conversationHistory: [],
+        conversationHistory: historyForApi,
       });
-      return response.text;
-    } catch (_) {
-      return isEn
-        ? 'Biometric connection interrupted. Please try again.'
-        : 'Connexion biométrique interrompue. Veuillez réessayer.';
+
+      const replyText =
+        response?.text?.trim() ||
+        (isEn
+          ? 'Unable to respond right now. Please try again.'
+          : 'Impossible de répondre pour le moment. Réessaie.');
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `p-${Date.now()}`,
+          sender: 'prism',
+          text: replyText,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          sender: 'prism',
+          text: isEn
+            ? 'Connection interrupted. Please try again.'
+            : 'Connexion interrompue. Réessaie dans un instant.',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } finally {
+      setIsThinking(false);
     }
   };
 
-  const quickSuggestions = isEn
-    ? ['📸 Scan meal', 'How is my recovery?', 'Analyze my sleep', 'Can I train hard?']
-    : ['📸 Scanner mon plat', 'Ma récupération ?', 'Analyse ma nuit', 'Puis-je m’entraîner ?'];
+  const handleCopy = (id: string, text: string) => {
+    try {
+      navigator.clipboard?.writeText(text);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1800);
+    } catch {}
+  };
 
-  const greetingTitle = isEn
-    ? `Hello ${profile.firstName || 'Aurel'}`
-    : `Bonjour ${profile.firstName || 'Aurel'}`;
-  const greetingSubtitle = isEn
-    ? 'Ask Aurelius anything about your recovery, sleep, or daily telemetry.'
-    : 'Interrogez Aurelius sur votre récupération, votre sommeil ou votre forme.';
+  const handleReset = () => {
+    if (isThinking) return;
+    setMessages([]);
+    setInput('');
+  };
+
+  const hasMessages = messages.length > 0;
+  const compactIdle = !hasMessages && (isFocused || vvLayout.isKeyboard);
+  const canSend = input.trim().length > 0 && !isThinking;
 
   return (
     <div
@@ -115,14 +283,14 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
         bottom: vvLayout.isKeyboard && vvLayout.height ? 'auto' : 0,
         height: vvLayout.isKeyboard && vvLayout.height ? `${vvLayout.height}px` : '100%',
         paddingTop: vvLayout.isKeyboard
-          ? 'max(48px, env(safe-area-inset-top, 44px))'
-          : 'max(64px, calc(env(safe-area-inset-top, 44px) + 10px))',
+          ? 'max(46px, env(safe-area-inset-top, 44px))'
+          : 'max(58px, calc(env(safe-area-inset-top, 44px) + 8px))',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'flex-end',
         alignItems: 'center',
-        background: 'rgba(0, 0, 0, 0.72)',
+        background: 'rgba(0, 0, 0, 0.74)',
       }}
     >
       <style>{`
@@ -135,31 +303,23 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           to { opacity: 0; }
         }
         .aurelius-backdrop {
-          animation: aureliusBackdropIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+          animation: aureliusBackdropIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
           will-change: opacity;
         }
         .aurelius-backdrop.is-closing {
-          animation: aureliusBackdropOut 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+          animation: aureliusBackdropOut 180ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
         }
         @keyframes aureliusSheetSlideUp {
-          0% {
-            transform: translate3d(0, 100%, 0);
-            opacity: 0.75;
-          }
-          100% {
-            transform: translate3d(0, 0, 0);
-            opacity: 1;
-          }
+          0% { transform: translate3d(0, 100%, 0); opacity: 0.85; }
+          100% { transform: translate3d(0, 0, 0); opacity: 1; }
         }
         @keyframes aureliusSheetSlideDown {
-          0% {
-            transform: translate3d(0, 0, 0);
-            opacity: 1;
-          }
-          100% {
-            transform: translate3d(0, 100%, 0);
-            opacity: 0;
-          }
+          0% { transform: translate3d(0, 0, 0); opacity: 1; }
+          100% { transform: translate3d(0, 100%, 0); opacity: 0; }
+        }
+        @keyframes aureliusMsgIn {
+          from { opacity: 0; transform: translate3d(0, 8px, 0); }
+          to { opacity: 1; transform: translate3d(0, 0, 0); }
         }
         .aurelius-sheet {
           animation: aureliusSheetSlideUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -168,7 +328,10 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           -webkit-backface-visibility: hidden;
         }
         .aurelius-sheet.is-closing {
-          animation: aureliusSheetSlideDown 220ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+          animation: aureliusSheetSlideDown 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+        }
+        .aurelius-msg {
+          animation: aureliusMsgIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }
       `}</style>
 
@@ -180,105 +343,85 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           width: '100%',
           maxWidth: '430px',
           height: '100%',
-          maxHeight: vvLayout.isKeyboard && vvLayout.height ? '100%' : '820px',
-          borderRadius: vvLayout.isKeyboard ? '26px 26px 0 0' : '34px 34px 0 0',
-          background: isMono
-            ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.08) 0%, rgba(10, 10, 12, 0.98) 58%), #0A0A0C'
-            : 'radial-gradient(ellipse at 50% 110%, rgba(192, 132, 252, 0.16) 0%, rgba(168, 85, 247, 0.05) 42%, rgba(10, 10, 12, 0.98) 74%), #0A0A0C',
+          maxHeight: vvLayout.isKeyboard && vvLayout.height ? '100%' : '840px',
+          borderRadius: vvLayout.isKeyboard ? '26px 26px 0 0' : '32px 32px 0 0',
+          background: '#08090B',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 -20px 50px rgba(0, 0, 0, 0.95)',
-          borderTop: isMono
-            ? '1px solid rgba(255, 248, 240, 0.16)'
-            : '1px solid rgba(192, 132, 252, 0.28)',
+          boxShadow: '0 -20px 56px rgba(0, 0, 0, 0.92)',
+          borderTop: '1px solid rgba(255, 255, 255, 0.12)',
         }}
       >
-        {/* Unified Header */}
+        {/* Grab handle */}
+        <div style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '9px 0 2px 0', flexShrink: 0 }}>
+          <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.18)' }} />
+        </div>
+
+        {/* Header sobre Noir & Blanc */}
         <div
           style={{
-            position: 'relative',
-            height: vvLayout.isKeyboard ? '52px' : '62px',
+            height: '54px',
             flexShrink: 0,
             padding: '0 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '10px',
-            zIndex: 30,
+            borderBottom: '1px solid rgba(255, 255, 255, 0.07)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
-            <div
+          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span
               style={{
-                width: '32px',
-                height: '32px',
-                flexShrink: 0,
-                borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(192, 132, 252, 0.16)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(192, 132, 252, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(192, 132, 252, 0.22)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontSize: '15.5px',
+                fontWeight: 700,
+                color: '#FAF7F2',
+                letterSpacing: '-0.3px',
+                lineHeight: 1.15,
               }}
             >
-              <Sparkles size={15} color={isMono ? '#FAF7F2' : '#C084FC'} strokeWidth={1.8} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, paddingRight: '4px' }}>
-              <span
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 700,
-                  color: '#FAF7F2',
-                  letterSpacing: '-0.3px',
-                }}
-              >
-                AURELIUS
-              </span>
-              <span
-                style={{
-                  fontSize: '9.5px',
-                  color: 'rgba(250, 247, 242, 0.5)',
-                  fontWeight: 500,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {isEn
-                  ? 'Assistant · Aurel Ring One'
-                  : 'Assistant · Aurel Ring One'}
-              </span>
-            </div>
+              Aurelius
+            </span>
+            <span
+              style={{
+                fontSize: '11px',
+                color: 'rgba(250, 247, 242, 0.45)',
+                fontWeight: 500,
+                marginTop: '2px',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {telemetryLine}
+            </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-            <button
-              type="button"
-              onClick={() => {
-                handleClose();
-                setTimeout(() => openModal('calai'), 180);
-              }}
-              style={{
-                height: '32px',
-                padding: '0 12px',
-                borderRadius: '999px',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(192, 132, 252, 0.12)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.18)' : '1px solid rgba(192, 132, 252, 0.32)',
-                color: '#FAF7F2',
-                fontSize: '11.5px',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                cursor: 'pointer',
-              }}
-              title={isEn ? 'Open Nutrition Scanner' : 'Scanner un repas'}
-            >
-              <Camera size={13} color={isMono ? '#FAF7F2' : '#C084FC'} />
-              <span>Nutrition</span>
-            </button>
+            {hasMessages && (
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={isThinking}
+                aria-label={isEn ? 'New conversation' : 'Nouvelle conversation'}
+                title={isEn ? 'New conversation' : 'Nouvelle conversation'}
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  color: 'rgba(250, 247, 242, 0.8)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  opacity: isThinking ? 0.4 : 1,
+                }}
+              >
+                <RotateCcw size={14} strokeWidth={1.9} />
+              </button>
+            )}
 
             <button
               type="button"
@@ -288,8 +431,8 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                 width: '32px',
                 height: '32px',
                 borderRadius: '50%',
-                background: 'rgba(255, 248, 240, 0.07)',
-                border: '1px solid rgba(255, 248, 240, 0.14)',
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
                 color: '#FAF7F2',
                 display: 'flex',
                 alignItems: 'center',
@@ -297,52 +440,330 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                 cursor: 'pointer',
               }}
             >
-              <X size={16} />
+              <X size={16} strokeWidth={2} />
             </button>
           </div>
         </div>
 
-        {/* Exact 21st.dev MorphOrb Thinking & Input Component */}
-        <div style={{ flex: 1, minHeight: 0, position: 'relative', width: '100%', overflow: 'hidden' }}>
-          <MorphOrb
-            onSubmit={handleAskAurelius}
-            minThinkMs={450}
-            speed={1.45}
-            accentMode={isMono ? 'mono' : 'amethyst'}
-            greetingTitle={greetingTitle}
-            greetingSubtitle={greetingSubtitle}
-            suggestions={quickSuggestions}
-            isKeyboardOpen={vvLayout.isKeyboard}
-            viewportHeight={vvLayout.height}
-            onSuggestionAction={(s) => {
-              if (s.includes('Scanner') || s.includes('Scan meal') || s.includes('Cal AI')) {
-                handleClose();
-                setTimeout(() => openModal('calai'), 180);
-                return true;
-              }
-              return false;
-            }}
-            copy={
-              isEn
-                ? {
-                    placeholder: 'Ask Aurelius anything…',
-                    labels: ['Thinking', 'Searching', 'Analyzing', 'Composing'],
-                    done: 'Done',
-                    answerTitle: 'AURELIUS',
-                    reset: 'New question',
-                    send: 'Send',
-                  }
-                : {
-                    placeholder: 'Demandez à Aurelius…',
-                    labels: ['Analyse biométrique', 'Recoupement', 'Synthèse clinique', 'Rédaction'],
-                    done: 'Terminé',
-                    answerTitle: 'AURELIUS',
-                    reset: 'Nouvelle question',
-                    send: 'Envoyer',
-                  }
-            }
-          />
+        {/* Corps principal : Accueil Orbe + Suggestions OU Fil de conversation */}
+        <div
+          ref={scrollRef}
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            padding: hasMessages ? '16px 16px 12px 16px' : '12px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: hasMessages ? 'flex-start' : 'center',
+            gap: hasMessages ? '16px' : compactIdle ? '10px' : '18px',
+          }}
+        >
+          {!hasMessages ? (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                textAlign: 'center',
+                gap: compactIdle ? '10px' : '16px',
+                paddingBottom: compactIdle ? '4px' : '24px',
+              }}
+            >
+              {/* Orbe Aurelius monochrome signature */}
+              <div style={{ pointerEvents: 'none', marginBottom: compactIdle ? '-6px' : '-4px' }}>
+                <AureliusOrb
+                  status="idle"
+                  size={compactIdle ? 68 : 118}
+                  accentMode="mono"
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxWidth: '300px' }}>
+                <h2
+                  style={{
+                    margin: 0,
+                    fontSize: compactIdle ? '18px' : '22px',
+                    fontWeight: 700,
+                    color: '#FAF7F2',
+                    letterSpacing: '-0.45px',
+                  }}
+                >
+                  {isEn
+                    ? `Hello ${profile.firstName || 'Aurel'}`
+                    : `Bonjour ${profile.firstName || 'Aurel'}`}
+                </h2>
+                {!compactIdle && (
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '13px',
+                      color: 'rgba(250, 247, 242, 0.5)',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {isEn
+                      ? 'Ask anything about your sleep, recovery, or daily metrics.'
+                      : 'Pose une question sur ton sommeil, ta récupération ou ta forme.'}
+                  </p>
+                )}
+              </div>
+
+              {/* Suggestions rapides sobres (grille 2×2) */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '8px',
+                  width: '100%',
+                  maxWidth: '360px',
+                  marginTop: compactIdle ? '2px' : '6px',
+                }}
+              >
+                {quickSuggestions.map((s) => (
+                  <button
+                    key={s.title}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => sendMessage(s.prompt)}
+                    style={{
+                      padding: compactIdle ? '10px 11px' : '12px 13px',
+                      borderRadius: '15px',
+                      background: 'rgba(255, 255, 255, 0.04)',
+                      border: '1px solid rgba(255, 255, 255, 0.09)',
+                      color: '#FAF7F2',
+                      fontSize: '12.5px',
+                      fontWeight: 500,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      lineHeight: 1.3,
+                      transition: 'background 150ms ease, transform 120ms ease',
+                      WebkitTapHighlightColor: 'transparent',
+                    }}
+                  >
+                    {s.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {messages.map((msg) =>
+                msg.sender === 'user' ? (
+                  <div
+                    key={msg.id}
+                    className="aurelius-msg"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                    }}
+                  >
+                    <div
+                      style={{
+                        maxWidth: '82%',
+                        padding: '10px 14px',
+                        borderRadius: '20px 20px 6px 20px',
+                        background: '#FAF7F2',
+                        color: '#040605',
+                        fontSize: '14px',
+                        fontWeight: 500,
+                        lineHeight: 1.4,
+                        letterSpacing: '-0.1px',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={msg.id}
+                    className="aurelius-msg"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-start',
+                      gap: '6px',
+                      maxWidth: '94%',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        color: 'rgba(250, 247, 242, 0.45)',
+                        letterSpacing: '0.02em',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '6px',
+                          height: '6px',
+                          borderRadius: '50%',
+                          background: '#FAF7F2',
+                          display: 'inline-block',
+                        }}
+                      />
+                      <span>Aurelius</span>
+                      <span style={{ fontWeight: 400, opacity: 0.65 }}>· {msg.time}</span>
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: '14px',
+                        color: 'rgba(250, 247, 242, 0.9)',
+                        lineHeight: 1.55,
+                        letterSpacing: '-0.08px',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {renderFormattedText(msg.text)}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(msg.id, msg.text)}
+                      style={{
+                        marginTop: '2px',
+                        padding: '4px 8px',
+                        borderRadius: '8px',
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'rgba(250, 247, 242, 0.4)',
+                        fontSize: '11px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {copiedId === msg.id ? <Check size={12} color="#FAF7F2" /> : <Copy size={12} />}
+                      <span>{copiedId === msg.id ? (isEn ? 'Copied' : 'Copié') : (isEn ? 'Copy' : 'Copier')}</span>
+                    </button>
+                  </div>
+                )
+              )}
+
+              {/* Indicateur de réflexion avec l'orbe monochrome */}
+              {isThinking && (
+                <div
+                  className="aurelius-msg"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '4px 0',
+                  }}
+                >
+                  <div style={{ pointerEvents: 'none', marginLeft: '-6px' }}>
+                    <AureliusOrb status="thinking" size={44} prog={thinkingStep} accentMode="mono" />
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      color: 'rgba(250, 247, 242, 0.65)',
+                      letterSpacing: '-0.1px',
+                    }}
+                  >
+                    {thinkingLabels[thinkingStep]}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
         </div>
+
+        {/* Barre de saisie en bas façon iOS natif */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage(input);
+          }}
+          style={{
+            flexShrink: 0,
+            padding: vvLayout.isKeyboard
+              ? '10px 14px 12px 14px'
+              : '10px 14px max(18px, env(safe-area-inset-bottom, 18px)) 14px',
+            background: 'linear-gradient(180deg, rgba(8, 9, 11, 0) 0%, #08090B 26%)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-end',
+              gap: '8px',
+              padding: '6px 6px 6px 15px',
+              borderRadius: '26px',
+              background: '#141517',
+              border: isFocused
+                ? '1px solid rgba(255, 255, 255, 0.26)'
+                : '1px solid rgba(255, 255, 255, 0.1)',
+              transition: 'border-color 160ms ease',
+            }}
+          >
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              maxLength={400}
+              enterKeyHint="send"
+              placeholder={isEn ? 'Ask Aurelius…' : 'Écrire à Aurelius…'}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.target.style.height = 'auto';
+                e.target.style.height = `${Math.min(100, e.target.scrollHeight)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  sendMessage(input);
+                }
+              }}
+              style={{
+                flex: 1,
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                color: '#FAF7F2',
+                fontSize: '14.5px',
+                lineHeight: 1.4,
+                padding: '7px 0',
+                resize: 'none',
+                maxHeight: '100px',
+                fontFamily: 'inherit',
+              }}
+            />
+
+            <button
+              type="submit"
+              disabled={!canSend}
+              aria-label={isEn ? 'Send' : 'Envoyer'}
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '50%',
+                flexShrink: 0,
+                background: canSend ? '#FAF7F2' : 'rgba(255, 255, 255, 0.08)',
+                border: 'none',
+                color: canSend ? '#040605' : 'rgba(250, 247, 242, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: canSend ? 'pointer' : 'default',
+                transition: 'background 150ms ease, color 150ms ease, transform 120ms ease',
+              }}
+            >
+              <ArrowUp size={18} strokeWidth={2.2} />
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
