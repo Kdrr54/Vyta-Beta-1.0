@@ -111,7 +111,10 @@ export const TabBar: React.FC = () => {
         el.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } else {
-      setTab(item.id);
+      const targetTab = item.id;
+      React.startTransition(() => {
+        setTab(targetTab);
+      });
     }
   };
 
