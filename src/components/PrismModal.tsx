@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { motion, useDragControls } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { useModalAnimation } from '../hooks/useModalAnimation';
 import { queryPrismAI } from '../lib/prismService';
@@ -191,6 +192,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sheetDragControls = useDragControls();
 
   const thinkingLabels = useMemo(
     () =>
@@ -395,9 +397,19 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
         }
       `}</style>
 
-      <div
+      <motion.div
         className={`aurelius-sheet ${isClosing ? 'is-closing' : ''}`}
         onClick={(e) => e.stopPropagation()}
+        drag="y"
+        dragControls={sheetDragControls}
+        dragListener={false}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0.03, bottom: 0.42 }}
+        onDragEnd={(_, info) => {
+          if (info.offset.y > 105 || info.velocity.y > 420) {
+            handleClose();
+          }
+        }}
         style={{
           position: 'relative',
           width: '100%',
@@ -413,8 +425,11 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           borderTop: '1px solid rgba(255, 255, 255, 0.12)',
         }}
       >
-        {/* Grab handle */}
-        <div style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '9px 0 2px 0', flexShrink: 0 }}>
+        {/* Grab handle (drag 1:1 vers le bas pour fermer) */}
+        <div
+          onPointerDown={(e) => sheetDragControls.start(e)}
+          style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '12px 0 6px 0', flexShrink: 0, cursor: 'grab', touchAction: 'none' }}
+        >
           <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.18)' }} />
         </div>
 
@@ -827,7 +842,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 };

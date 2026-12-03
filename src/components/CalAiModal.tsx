@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { useModalAnimation } from '../hooks/useModalAnimation';
 import {
@@ -94,8 +95,9 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
   const [showTextSheet, setShowTextSheet] = useState<boolean>(false);
   const [sheetExpanded, setSheetExpanded] = useState<boolean>(false);
   const [isBarcodeFetching, setIsBarcodeFetching] = useState<boolean>(false);
+  const [reticleLocked, setReticleLocked] = useState<boolean>(false);
+  const sheetDragControls = useDragControls();
   const lastScannedCodeRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
-  const touchStartYRef = useRef<number | null>(null);
   const [mealTextInput, setMealTextInput] = useState<string>('');
   const [yukaCameraReady, setYukaCameraReady] = useState<boolean>(false);
   const [yukaCameraError, setYukaCameraError] = useState<boolean>(false);
@@ -337,6 +339,8 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                 lastScannedCodeRef.current = { code: rawCode, at: now };
                 try { navigator.vibrate?.(25); } catch (_) {}
                 playScanBeep();
+                setReticleLocked(true);
+                window.setTimeout(() => setReticleLocked(false), 420);
                 setIsBarcodeFetching(true);
                 setErrorMessage(null);
                 setSaveSuccess(false);
@@ -2159,8 +2163,9 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
               zIndex: 30,
             }}
           >
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.9 }}
               onClick={() => {
                 stopYukaCamera();
                 resetScanner();
@@ -2183,7 +2188,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
               }}
             >
               <ChevronLeft size={21} strokeWidth={2} />
-            </button>
+            </motion.button>
 
             <div
               style={{
@@ -2210,31 +2215,48 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                       setScanMode(opt.id);
                     }}
                     style={{
-                      padding: '6px 14px',
+                      position: 'relative',
+                      padding: '6px 15px',
                       borderRadius: '999px',
-                      background: active ? '#FAF7F2' : 'transparent',
+                      background: 'transparent',
                       border: 'none',
                       color: active ? '#040605' : 'rgba(250, 247, 242, 0.78)',
                       fontSize: '12.5px',
                       fontWeight: 600,
                       cursor: 'pointer',
+                      transition: 'color 180ms ease',
+                      WebkitTapHighlightColor: 'transparent',
                     }}
                   >
-                    {opt.label}
+                    {active && (
+                      <motion.span
+                        layoutId="aurelScanModePill"
+                        transition={{ type: 'spring', stiffness: 520, damping: 36 }}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          borderRadius: '999px',
+                          background: '#FAF7F2',
+                          zIndex: 0,
+                        }}
+                      />
+                    )}
+                    <span style={{ position: 'relative', zIndex: 1 }}>{opt.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.9 }}
               onClick={toggleTorch}
               aria-label={isEn ? 'Flashlight' : 'Lampe torche'}
               style={{
                 width: '44px',
                 height: '44px',
                 borderRadius: '50%',
-                background: torchOn ? 'rgba(255, 255, 255, 0.92)' : 'rgba(20, 20, 22, 0.58)',
+                background: torchOn ? 'rgba(255, 255, 255, 0.94)' : 'rgba(20, 20, 22, 0.58)',
                 backdropFilter: 'blur(14px)',
                 WebkitBackdropFilter: 'blur(14px)',
                 border: '1px solid rgba(255, 255, 255, 0.16)',
@@ -2243,33 +2265,44 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
+                transition: 'background 200ms ease, color 200ms ease',
               }}
             >
               {torchOn ? <Flashlight size={19} strokeWidth={1.9} /> : <FlashlightOff size={19} strokeWidth={1.8} />}
-            </button>
+            </motion.button>
           </div>
 
-          {/* Viseur minimaliste 4 coins blancs (style Yuka — reste visible tant que la fiche complète n'est pas ouverte) */}
-          {!currentImagePreview && !(currentResult && sheetExpanded) && !isScanning && !showTextSheet && !errorMessage && (
-            <div
-              style={{
-                position: 'absolute',
-                top: currentResult && !sheetExpanded ? '40%' : '46%',
-                left: '50%',
-                transform: 'translate(-50%, -50%)',
-                width: 'min(74vw, 276px)',
-                height: 'min(54vw, 210px)',
-                pointerEvents: 'none',
-                zIndex: 25,
-                transition: 'top 240ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
-            >
-              <div style={{ position: 'absolute', top: 0, left: 0, width: '34px', height: '34px', borderTop: '3.5px solid rgba(255, 255, 255, 0.94)', borderLeft: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '18px 0 0 0' }} />
-              <div style={{ position: 'absolute', top: 0, right: 0, width: '34px', height: '34px', borderTop: '3.5px solid rgba(255, 255, 255, 0.94)', borderRight: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 18px 0 0' }} />
-              <div style={{ position: 'absolute', bottom: 0, left: 0, width: '34px', height: '34px', borderBottom: '3.5px solid rgba(255, 255, 255, 0.94)', borderLeft: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 0 0 18px' }} />
-              <div style={{ position: 'absolute', bottom: 0, right: 0, width: '34px', height: '34px', borderBottom: '3.5px solid rgba(255, 255, 255, 0.94)', borderRight: '3.5px solid rgba(255, 255, 255, 0.94)', borderRadius: '0 0 18px 0' }} />
-            </div>
-          )}
+          {/* Viseur minimaliste 4 coins blancs (ressort lock-on au scan) */}
+          <AnimatePresence>
+            {!currentImagePreview && !(currentResult && sheetExpanded) && !isScanning && !showTextSheet && !errorMessage && (
+              <motion.div
+                key="yuka-reticle"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{
+                  opacity: 1,
+                  scale: reticleLocked ? 0.91 : 1,
+                  top: currentResult && !sheetExpanded ? '39%' : '46%',
+                }}
+                exit={{ opacity: 0, scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  x: '-50%',
+                  y: '-50%',
+                  width: 'min(74vw, 276px)',
+                  height: 'min(54vw, 210px)',
+                  pointerEvents: 'none',
+                  zIndex: 25,
+                }}
+              >
+                <div style={{ position: 'absolute', top: 0, left: 0, width: '34px', height: '34px', borderTop: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderLeft: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderRadius: '18px 0 0 0', transition: 'border-color 180ms ease' }} />
+                <div style={{ position: 'absolute', top: 0, right: 0, width: '34px', height: '34px', borderTop: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderRight: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderRadius: '0 18px 0 0', transition: 'border-color 180ms ease' }} />
+                <div style={{ position: 'absolute', bottom: 0, left: 0, width: '34px', height: '34px', borderBottom: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderLeft: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderRadius: '0 0 0 18px', transition: 'border-color 180ms ease' }} />
+                <div style={{ position: 'absolute', bottom: 0, right: 0, width: '34px', height: '34px', borderBottom: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderRight: `3.5px solid ${reticleLocked ? '#22C55E' : 'rgba(255, 255, 255, 0.94)'}`, borderRadius: '0 0 18px 0', transition: 'border-color 180ms ease' }} />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Micro-indicateur discret quand un code-barres vient d'être lu */}
           {isBarcodeFetching && !sheetExpanded && (
@@ -2590,157 +2623,175 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
             </div>
           )}
 
-          {/* Mini-carte flottante façon Yuka (caméra toujours live derrière — tap ou glisser vers le haut pour ouvrir) */}
-          {currentResult && yukaMeta && !sheetExpanded && (
-            <div
-              onClick={() => setSheetExpanded(true)}
-              onTouchStart={(e) => {
-                touchStartYRef.current = e.touches[0]?.clientY ?? null;
-              }}
-              onTouchEnd={(e) => {
-                const startY = touchStartYRef.current;
-                const endY = e.changedTouches[0]?.clientY ?? null;
-                touchStartYRef.current = null;
-                if (startY !== null && endY !== null) {
-                  if (startY - endY > 28) setSheetExpanded(true);
-                  else if (endY - startY > 45) resetScanner();
-                }
-              }}
-              style={{
-                position: 'absolute',
-                left: '14px',
-                right: '14px',
-                bottom: '98px',
-                borderRadius: '24px',
-                background: '#141517',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                boxShadow: '0 16px 40px rgba(0, 0, 0, 0.78)',
-                padding: '10px 14px 14px 14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-                cursor: 'pointer',
-                zIndex: 55,
-              }}
-            >
-              <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
-                <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.22)' }} />
-              </div>
+          {/* Mini-carte flottante façon Yuka — suivi tactile 1:1 (drag="y" avec ressort Apple) */}
+          <AnimatePresence>
+            {currentResult && yukaMeta && !sheetExpanded && (
+              <motion.div
+                key={`mini-${currentResult.id}`}
+                initial={{ y: 110, opacity: 0, scale: 0.95 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 90, opacity: 0, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.85 }}
+                drag="y"
+                dragConstraints={{ top: -120, bottom: 120 }}
+                dragElastic={0.28}
+                dragSnapToOrigin
+                onDragEnd={(_, info) => {
+                  if (info.offset.y < -36 || info.velocity.y < -280) {
+                    setSheetExpanded(true);
+                  } else if (info.offset.y > 54 || info.velocity.y > 320) {
+                    resetScanner();
+                  }
+                }}
+                whileTap={{ scale: 0.985 }}
+                onClick={() => setSheetExpanded(true)}
+                style={{
+                  position: 'absolute',
+                  left: '14px',
+                  right: '14px',
+                  bottom: '98px',
+                  borderRadius: '24px',
+                  background: 'rgba(20, 21, 23, 0.95)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  boxShadow: '0 18px 44px rgba(0, 0, 0, 0.8)',
+                  padding: '10px 14px 14px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  cursor: 'grab',
+                  touchAction: 'none',
+                  zIndex: 55,
+                }}
+              >
+                <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+                  <div style={{ width: '36px', height: '4px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.24)' }} />
+                </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '13px' }}>
-                {currentResult.imageUrl ? (
-                  <img
-                    src={currentResult.imageUrl}
-                    alt={currentResult.mealName}
-                    style={{
-                      width: '58px',
-                      height: '72px',
-                      borderRadius: '12px',
-                      objectFit: 'cover',
-                      background: '#0A0B0D',
-                      flexShrink: 0,
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: '58px',
-                      height: '72px',
-                      borderRadius: '12px',
-                      background: 'rgba(255, 255, 255, 0.06)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <ScanBarcode size={22} color="rgba(250, 247, 242, 0.5)" />
-                  </div>
-                )}
-
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: '15.5px',
-                      fontWeight: 700,
-                      color: '#FAF7F2',
-                      letterSpacing: '-0.25px',
-                      lineHeight: 1.25,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {currentResult.mealName}
-                  </div>
-                  {currentResult.yuka?.brand && (
-                    <div style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '2px' }}>
-                      {currentResult.yuka.brand}
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '7px' }}>
-                    <span
+                <div style={{ display: 'flex', alignItems: 'center', gap: '13px' }}>
+                  {currentResult.imageUrl ? (
+                    <img
+                      src={currentResult.imageUrl}
+                      alt={currentResult.mealName}
+                      draggable={false}
                       style={{
-                        width: '10px',
-                        height: '10px',
-                        borderRadius: '50%',
-                        background: yukaMeta.color,
-                        display: 'inline-block',
+                        width: '58px',
+                        height: '72px',
+                        borderRadius: '12px',
+                        objectFit: 'cover',
+                        background: '#0A0B0D',
                         flexShrink: 0,
                       }}
                     />
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#FAF7F2' }}>
-                      {yukaScore}/100
-                    </span>
-                    <span style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.6)', fontWeight: 500 }}>
-                      {yukaMeta.label}
-                    </span>
+                  ) : (
+                    <div
+                      style={{
+                        width: '58px',
+                        height: '72px',
+                        borderRadius: '12px',
+                        background: 'rgba(255, 255, 255, 0.06)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <ScanBarcode size={22} color="rgba(250, 247, 242, 0.5)" />
+                    </div>
+                  )}
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: '15.5px',
+                        fontWeight: 700,
+                        color: '#FAF7F2',
+                        letterSpacing: '-0.25px',
+                        lineHeight: 1.25,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {currentResult.mealName}
+                    </div>
+                    {currentResult.yuka?.brand && (
+                      <div style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.5)', marginTop: '2px' }}>
+                        {currentResult.yuka.brand}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '7px' }}>
+                      <span
+                        style={{
+                          width: '10px',
+                          height: '10px',
+                          borderRadius: '50%',
+                          background: yukaMeta.color,
+                          display: 'inline-block',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span style={{ fontSize: '14px', fontWeight: 700, color: '#FAF7F2' }}>
+                        {yukaScore}/100
+                      </span>
+                      <span style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.6)', fontWeight: 500 }}>
+                        {yukaMeta.label}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {/* Fiche complète en Bottom Sheet façon Yuka (ouverte au tap/glissement sur la mini-carte) */}
-          {currentResult && yukaMeta && sheetExpanded && (
-            <div
-              style={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: '86dvh',
-                borderRadius: '28px 28px 0 0',
-                background: '#111214',
-                borderTop: '1px solid rgba(255, 255, 255, 0.12)',
-                boxShadow: '0 -16px 48px rgba(0, 0, 0, 0.85)',
-                display: 'flex',
-                flexDirection: 'column',
-                zIndex: 55,
-              }}
-            >
-              <div
-                onClick={() => {
-                  if (scanMode === 'yuka') setSheetExpanded(false);
-                  else resetScanner();
-                }}
-                onTouchStart={(e) => {
-                  touchStartYRef.current = e.touches[0]?.clientY ?? null;
-                }}
-                onTouchEnd={(e) => {
-                  const startY = touchStartYRef.current;
-                  const endY = e.changedTouches[0]?.clientY ?? null;
-                  touchStartYRef.current = null;
-                  if (startY !== null && endY !== null && endY - startY > 40) {
+          {/* Fiche complète en Bottom Sheet façon Yuka — ressort Apple + drag-to-dismiss 1:1 */}
+          <AnimatePresence>
+            {currentResult && yukaMeta && sheetExpanded && (
+              <motion.div
+                key={`sheet-${currentResult.id}`}
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ type: 'spring', stiffness: 380, damping: 36, mass: 0.85 }}
+                drag="y"
+                dragControls={sheetDragControls}
+                dragListener={false}
+                dragConstraints={{ top: 0, bottom: 0 }}
+                dragElastic={{ top: 0.04, bottom: 0.45 }}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 95 || info.velocity.y > 420) {
                     if (scanMode === 'yuka') setSheetExpanded(false);
                     else resetScanner();
                   }
                 }}
-                style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '11px 0 6px 0', cursor: 'pointer' }}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: '86dvh',
+                  borderRadius: '28px 28px 0 0',
+                  background: '#111214',
+                  borderTop: '1px solid rgba(255, 255, 255, 0.12)',
+                  boxShadow: '0 -16px 48px rgba(0, 0, 0, 0.85)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  zIndex: 55,
+                  willChange: 'transform',
+                }}
               >
-                <div style={{ width: '38px', height: '4px', borderRadius: '2px', background: 'rgba(255, 255, 255, 0.24)' }} />
-              </div>
+                <div
+                  onPointerDown={(e) => sheetDragControls.start(e)}
+                  onClick={() => {
+                    if (scanMode === 'yuka') setSheetExpanded(false);
+                    else resetScanner();
+                  }}
+                  style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: '14px 0 10px 0', cursor: 'grab', touchAction: 'none' }}
+                >
+                  <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'rgba(255, 255, 255, 0.26)' }} />
+                </div>
 
               <div
                 style={{
@@ -3102,8 +3153,9 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
                   )}
                 </button>
               </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       );
     }
@@ -3132,8 +3184,10 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
 
         {/* Deux choix de scan sobres : Scanner un plat | Scanner un article */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 32 }}
             onClick={() => {
               resetScanner();
               setScanMode('plate');
@@ -3156,10 +3210,12 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
           >
             <Camera size={16} strokeWidth={2} />
             <span>{isEn ? 'Scan Plate' : 'Scanner un plat'}</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 32 }}
             onClick={() => {
               resetScanner();
               setScanMode('yuka');
@@ -3182,7 +3238,7 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
           >
             <ScanBarcode size={16} strokeWidth={2} />
             <span>{isEn ? 'Scan Product' : 'Scanner un article'}</span>
-          </button>
+          </motion.button>
         </div>
 
         {innerBody}
