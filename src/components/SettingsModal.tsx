@@ -670,7 +670,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                 style={{
                   padding: '16px',
                   borderRadius: '20px',
-                  background: 'linear-gradient(180deg, rgba(22, 22, 27, 0.96) 0%, rgba(14, 14, 18, 0.98) 100%)',
+                  background: '#050506',
                   border: '1px solid rgba(255, 255, 255, 0.1)',
                   display: 'flex',
                   flexDirection: 'column',

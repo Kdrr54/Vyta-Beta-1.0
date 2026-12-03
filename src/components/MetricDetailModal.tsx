@@ -2430,7 +2430,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
                   left: `${Math.max(12, Math.min(84, (getX(hoverIndex) / chartWidth) * 100))}%`,
                   top: '6px',
                   transform: 'translateX(-50%)',
-                  background: 'rgba(20, 20, 26, 0.92)',
+                  background: '#050506',
                   backdropFilter: 'blur(12px)',
                   WebkitBackdropFilter: 'blur(12px)',
                   border: `1px solid ${theme.primary}77`,
@@ -2616,7 +2616,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
             <div
               className="metric-clean-card"
               style={{
-                background: 'rgba(20, 20, 24, 0.75)',
+                background: 'rgba(5, 5, 6, 0.94)',
                 border: '1px solid rgba(255, 255, 255, 0.08)',
               }}
             >
@@ -2710,7 +2710,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
             <div
               className="metric-clean-card advice-card"
               style={{
-                background: 'rgba(20, 20, 24, 0.85)',
+                background: '#050506',
                 border: '1px solid rgba(255, 255, 255, 0.1)',
                 boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)',
               }}

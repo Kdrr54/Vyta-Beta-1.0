@@ -311,7 +311,7 @@ export const HealthScreen: React.FC = () => {
           cursor: 'pointer',
           background: isMono
             ? '#050506'
-            : 'radial-gradient(ellipse at 50% 120%, rgba(192, 132, 252, 0.24) 0%, rgba(168, 85, 247, 0.07) 42%, rgba(10, 10, 12, 0.96) 78%), #0A0A0C',
+            : 'radial-gradient(ellipse at 50% 120%, rgba(192, 132, 252, 0.24) 0%, rgba(168, 85, 247, 0.07) 42%, rgba(0, 0, 0, 0.98) 78%), #000000',
           backdropFilter: 'blur(26px)',
           WebkitBackdropFilter: 'blur(26px)',
           borderTop: '1px solid rgba(255, 248, 240, 0.16)',
@@ -455,7 +455,7 @@ export const HealthScreen: React.FC = () => {
           justifyContent: 'space-between',
           background: isMono
             ? '#050506'
-            : 'radial-gradient(ellipse at 35% 100%, rgba(217, 249, 112, 0.25) 0%, rgba(82, 102, 42, 0.18) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C',
+            : 'radial-gradient(ellipse at 35% 100%, rgba(217, 249, 112, 0.25) 0%, rgba(82, 102, 42, 0.18) 48%, rgba(0, 0, 0, 0.98) 80%), #000000',
           borderTop: '1px solid rgba(255, 248, 240, 0.16)',
           borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
           borderRight: '1px solid rgba(255, 248, 240, 0.12)',

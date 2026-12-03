@@ -1167,7 +1167,7 @@
 
 /* Apple Maps Dark Mode Workout Map Card */
 .apple-maps-card-wrapper {
-  background: #151518;
+  background: #050506;
   border: 1px solid var(--border-subtle);
   border-radius: 22px;
   position: relative;
@@ -1179,7 +1179,7 @@
   position: relative;
   width: 100%;
   height: 235px;
-  background: #151518;
+  background: #050506;
   overflow: hidden;
 }
 
@@ -1208,7 +1208,7 @@
   gap: 5px;
   padding: 4px 10px;
   border-radius: 20px;
-  background: rgba(18, 18, 20, 0.78);
+  background: rgba(4, 4, 5, 0.92);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1225,7 +1225,7 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 8px;
-  background: rgba(18, 18, 20, 0.78);
+  background: rgba(4, 4, 5, 0.92);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1263,7 +1263,7 @@
   gap: 6px;
   padding: 3px 8px;
   border-radius: 8px;
-  background: rgba(18, 18, 20, 0.78);
+  background: rgba(4, 4, 5, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1721,7 +1721,7 @@
 
 /* Rest Timer Floating Card with Configurable Duration */
 .rest-timer-card {
-  background: rgba(24, 24, 27, 0.96);
+  background: rgba(0, 0, 0, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
   border-radius: 16px;
@@ -1948,7 +1948,7 @@
 
 .chat-bubble.ai {
   align-self: flex-start;
-  background: #18181A;
+  background: #050506;
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
   border-bottom-left-radius: 4px;
@@ -2020,7 +2020,7 @@
   width: 100%;
   max-width: 430px;
   margin: 0 auto;
-  background: #121214;
+  background: #000000;
   border-top: 1px solid var(--border-medium);
   border-radius: 28px 28px 0 0;
   border-bottom: none;
@@ -2111,7 +2111,7 @@ html:has(.modal-backdrop) {
 .radar-stage {
   width: 100%;
   height: 150px;
-  background: #0A0A0C;
+  background: #000000;
   border-radius: 16px;
   border: 1px solid var(--border-subtle);
   position: relative;
@@ -2393,7 +2393,7 @@ html:has(.modal-backdrop) {
 
 /* Detail Sheet Container */
 .metric-detail-sheet {
-  background: #0D0D10;
+  background: #000000;
   border-top: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 32px 32px 0 0;
   padding: 12px 18px max(54px, calc(env(safe-area-inset-bottom, 24px) + 30px)) 18px;
@@ -2579,7 +2579,7 @@ html:has(.modal-backdrop) {
 
 /* Dynamic Interactive Chart Card */
 .metric-chart-card {
-  background: #141418;
+  background: #050506;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
   padding: 14px 14px 10px 14px;
@@ -2652,7 +2652,7 @@ html:has(.modal-backdrop) {
 }
 
 .metric-mini-stat-card {
-  background: #141418;
+  background: #050506;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   padding: 10px 8px;
@@ -2687,7 +2687,7 @@ html:has(.modal-backdrop) {
 
 /* Clean Card Base */
 .metric-clean-card {
-  background: #141418;
+  background: #050506;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 18px;
   padding: 14px 16px;
@@ -2862,7 +2862,7 @@ html:has(.modal-backdrop) {
 }
 
 .exercise-settings-sheet {
-  background: #0D0D10;
+  background: #000000;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 28px 28px 0 0;
   padding: 14px 18px 36px 18px;
@@ -2916,7 +2916,7 @@ html:has(.modal-backdrop) {
 }
 
 .ex-settings-card {
-  background: #141418;
+  background: #050506;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   padding: 14px;
@@ -2946,7 +2946,7 @@ html:has(.modal-backdrop) {
 .ex-settings-input {
   width: 100%;
   box-sizing: border-box;
-  background: #151518;
+  background: #050506;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   padding: 11px 14px;
@@ -2967,7 +2967,7 @@ html:has(.modal-backdrop) {
 .settings-input:focus,
 .ex-settings-input:focus {
   outline: none;
-  background: #1A1A1F;
+  background: #08080A;
   border-color: #FFFFFF;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12), inset 0 1px 2px rgba(0, 0, 0, 0.4);
 }

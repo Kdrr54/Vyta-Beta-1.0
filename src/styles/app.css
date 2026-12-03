@@ -538,7 +538,7 @@ select {
   text-align: left;
   padding: 14px 16px;
   border-radius: 16px;
-  background: #18181A;
+  background: #000000;
   border: 1px solid var(--border-subtle);
 }
 

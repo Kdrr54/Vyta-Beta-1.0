@@ -592,7 +592,7 @@ export const SleepScreen: React.FC = () => {
         {/* 3. CARTE REDESIGNÉE : HYPNOGRAMME CONNECTÉ & 4 PHASES DE SOMMEIL */}
         <div
           style={{
-            background: 'linear-gradient(180deg, rgba(19, 20, 31, 0.96) 0%, rgba(12, 13, 21, 0.98) 100%)',
+            background: '#050506',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '26px',
             padding: '18px 18px 16px',

@@ -1767,7 +1767,7 @@ export const FitScreen: React.FC = () => {
               style={{
                 borderRadius: '24px',
                 padding: '20px 18px',
-                background: 'radial-gradient(ellipse at 50% 0%, rgba(252, 82, 0, 0.16) 0%, rgba(16, 16, 20, 0.96) 65%), #0A0A0C',
+                background: 'radial-gradient(ellipse at 50% 0%, rgba(252, 82, 0, 0.14) 0%, rgba(0, 0, 0, 0.98) 65%), #000000',
                 border: '1px solid rgba(255, 255, 255, 0.12)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1912,7 +1912,7 @@ export const FitScreen: React.FC = () => {
               style={{
                 padding: '28px 18px',
                 borderRadius: '18px',
-                background: 'rgba(18, 18, 22, 0.78)',
+                background: 'rgba(5, 5, 6, 0.92)',
                 border: '1px solid rgba(255, 255, 255, 0.08)',
                 textAlign: 'center',
                 color: 'rgba(250, 247, 242, 0.58)',
@@ -1949,7 +1949,7 @@ export const FitScreen: React.FC = () => {
                   alignItems: 'center',
                   gap: '12px',
                   borderRadius: '18px',
-                  background: 'rgba(18, 18, 22, 0.86)',
+                  background: 'rgba(5, 5, 6, 0.94)',
                   border: '1px solid rgba(255, 255, 255, 0.1)',
                   cursor: 'pointer',
                 }}
@@ -2356,7 +2356,7 @@ export const FitScreen: React.FC = () => {
                 style={{
                   padding: '28px 20px',
                   borderRadius: '22px',
-                  background: 'rgba(18, 18, 22, 0.88)',
+                  background: 'rgba(5, 5, 6, 0.95)',
                   border: '1px solid rgba(255, 255, 255, 0.09)',
                   textAlign: 'center',
                   display: 'flex',
@@ -3815,7 +3815,7 @@ export const FitScreen: React.FC = () => {
           setShowRouteDeleteConfirm(false);
         }}
         sheetStyle={{
-          background: 'rgba(18, 18, 22, 0.98)',
+          background: '#000000',
           gap: '16px',
           padding: '16px 18px calc(24px + env(safe-area-inset-bottom, 0px)) 18px',
         }}
