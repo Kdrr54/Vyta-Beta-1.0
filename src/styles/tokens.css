@@ -1,21 +1,21 @@
 :root {
-  /* Bioluminescent Pure Black Obsidian Editorial Theme */
+  /* True Pitch-Black OLED Editorial Theme */
   --bg-deep: #000000;
   --bg-canvas: #000000;
   --bg-studio: #000000;
-  --bg-surface: rgba(14, 14, 16, 0.78);
-  --bg-card: rgba(12, 12, 14, 0.74);
-  --bg-card-hover: rgba(20, 20, 24, 0.85);
-  --bg-card-elevated: #0E0E10;
+  --bg-surface: #050506;
+  --bg-card: #040405;
+  --bg-card-hover: #0B0B0D;
+  --bg-card-elevated: #08080A;
 
-  /* Hairline Specular Borders & Smoky Glass Materials */
-  --border-subtle: rgba(255, 255, 255, 0.13);
-  --border-medium: rgba(255, 255, 255, 0.24);
+  /* Hairline Specular Borders & Pure OLED Glass */
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-medium: rgba(255, 255, 255, 0.22);
   --border-focus: rgba(217, 249, 112, 0.55);
 
-  /* Glassmorphism — Smoky Obsidian Frosted Material */
-  --glass-fill: rgba(12, 12, 14, 0.8);
-  --glass-border: rgba(255, 255, 255, 0.15);
+  /* Glassmorphism — Pitch-Black OLED Frosted Material */
+  --glass-fill: rgba(0, 0, 0, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.13);
   --glass-blur: 28px;
   --glass-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 

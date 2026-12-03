@@ -310,7 +310,7 @@ export const HealthScreen: React.FC = () => {
           overflow: 'hidden',
           cursor: 'pointer',
           background: isMono
-            ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+            ? '#050506'
             : 'radial-gradient(ellipse at 50% 120%, rgba(192, 132, 252, 0.24) 0%, rgba(168, 85, 247, 0.07) 42%, rgba(10, 10, 12, 0.96) 78%), #0A0A0C',
           backdropFilter: 'blur(26px)',
           WebkitBackdropFilter: 'blur(26px)',
@@ -454,7 +454,7 @@ export const HealthScreen: React.FC = () => {
           flexDirection: 'column',
           justifyContent: 'space-between',
           background: isMono
-            ? 'radial-gradient(ellipse at 35% 100%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+            ? '#050506'
             : 'radial-gradient(ellipse at 35% 100%, rgba(217, 249, 112, 0.25) 0%, rgba(82, 102, 42, 0.18) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C',
           borderTop: '1px solid rgba(255, 248, 240, 0.16)',
           borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
@@ -663,7 +663,7 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+              ? '#050506'
               : 'radial-gradient(ellipse at 50% 105%, rgba(217, 249, 112, 0.38) 0%, rgba(163, 204, 62, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
@@ -751,7 +751,7 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+              ? '#050506'
               : 'radial-gradient(ellipse at 50% 108%, rgba(251, 146, 60, 0.36) 0%, rgba(234, 88, 12, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
@@ -844,7 +844,7 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+              ? '#050506'
               : 'radial-gradient(ellipse at 60% 108%, rgba(217, 70, 239, 0.38) 0%, rgba(162, 28, 175, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
@@ -935,7 +935,7 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+              ? '#050506'
               : 'radial-gradient(ellipse at 50% 108%, rgba(251, 191, 36, 0.36) 0%, rgba(217, 119, 6, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
@@ -1020,7 +1020,7 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+              ? '#050506'
               : 'radial-gradient(ellipse at 50% 108%, rgba(52, 211, 153, 0.36) 0%, rgba(16, 185, 129, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
@@ -1112,7 +1112,7 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? 'radial-gradient(ellipse at 50% 110%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+              ? '#050506'
               : 'radial-gradient(ellipse at 50% 108%, rgba(255, 69, 58, 0.36) 0%, rgba(220, 38, 38, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
@@ -1234,7 +1234,7 @@ export const HealthScreen: React.FC = () => {
               overflow: 'hidden',
               cursor: 'pointer',
               background: isMono
-                ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+                ? '#050506'
                 : 'radial-gradient(ellipse at 50% 115%, rgba(129, 140, 248, 0.28) 0%, rgba(99, 102, 241, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)',
               backdropFilter: 'blur(26px)',
               WebkitBackdropFilter: 'blur(26px)',

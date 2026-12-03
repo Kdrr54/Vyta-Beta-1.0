@@ -49,7 +49,7 @@ export const AurelLaunchSplash: React.FC<AurelLaunchSplashProps> = ({ onDone }) 
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        backgroundColor: '#040605',
+        backgroundColor: '#000000',
         opacity: fading ? 0 : 1,
         transition: 'opacity 480ms cubic-bezier(0.22, 1, 0.36, 1)',
         pointerEvents: fading ? 'none' : 'auto',
@@ -60,8 +60,8 @@ export const AurelLaunchSplash: React.FC<AurelLaunchSplashProps> = ({ onDone }) 
         logo={AUREL_LOGO_SRC}
         label="Aurel Labs"
         look="dark"
-        background="#040605"
-        plateColor="#080c0a"
+        background="#000000"
+        plateColor="#050505"
         logoColor="#FAF7F2"
         tileSize={240}
         logoScale={0.78}

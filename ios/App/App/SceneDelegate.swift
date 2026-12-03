@@ -117,7 +117,7 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
         self.defaultUIDelegate = self.webView?.uiDelegate
         self.webView?.uiDelegate = self
 
-        let aurelBg = UIColor(red: 4.0 / 255.0, green: 6.0 / 255.0, blue: 5.0 / 255.0, alpha: 1.0)
+        let aurelBg = UIColor.black
         self.view.backgroundColor = aurelBg
         self.webView?.scrollView.bounces = false
         self.webView?.scrollView.alwaysBounceVertical = false
@@ -661,7 +661,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.backgroundColor = UIColor(red: 4.0 / 255.0, green: 6.0 / 255.0, blue: 5.0 / 255.0, alpha: 1.0)
+        window?.backgroundColor = .black
         window?.rootViewController = MainViewController()
         window?.makeKeyAndVisible()
 

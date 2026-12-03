@@ -130,7 +130,7 @@ const AppInner: React.FC = () => {
   // Afficher IMMÉDIATEMENT et EXCLUSIVEMENT la page d'appairage en plein écran mobile.
   if (!isPaired) {
     return (
-      <div className="studio-viewport" style={{ padding: 0, background: '#040605' }}>
+      <div className="studio-viewport" style={{ padding: 0, background: '#000000' }}>
         <div
           className="iphone-screen"
           style={{
@@ -138,7 +138,7 @@ const AppInner: React.FC = () => {
             maxWidth: '430px',
             height: '100dvh',
             position: 'relative',
-            background: '#040605',
+            background: '#000000',
             overflow: 'hidden',
           }}
         >
@@ -152,7 +152,7 @@ const AppInner: React.FC = () => {
 
   // Application principale une fois la bague appairée
   return (
-    <div className="studio-viewport" style={{ padding: 0, background: '#040605' }}>
+    <div className="studio-viewport" style={{ padding: 0, background: '#000000' }}>
       <IPhoneFrame
         header={!isLiveRunningViewOpen && tab !== 'nutrition' ? <AppHeader /> : null}
         overlay={

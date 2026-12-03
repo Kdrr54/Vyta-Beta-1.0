@@ -417,7 +417,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
           height: '100%',
           maxHeight: '860px',
           borderRadius: '30px 30px 0 0',
-          background: '#08090B',
+          background: '#000000',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -767,7 +767,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
             padding: isFocused
               ? '8px 14px 10px 14px'
               : '8px 14px max(16px, env(safe-area-inset-bottom, 16px)) 14px',
-            background: 'linear-gradient(180deg, rgba(8, 9, 11, 0) 0%, #08090B 26%)',
+            background: 'linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, #000000 26%)',
           }}
         >
           <div
@@ -777,7 +777,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
               gap: '8px',
               padding: '6px 6px 6px 15px',
               borderRadius: '26px',
-              background: '#141517',
+              background: '#0A0A0B',
               border: isFocused
                 ? '1px solid rgba(255, 255, 255, 0.26)'
                 : '1px solid rgba(255, 255, 255, 0.1)',

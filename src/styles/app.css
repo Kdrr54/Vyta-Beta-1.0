@@ -77,7 +77,7 @@ textarea,
 select {
   font-family: inherit;
   color: var(--text-primary);
-  background: #141417;
+  background: #080809;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
 }

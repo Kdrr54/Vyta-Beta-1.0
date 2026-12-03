@@ -36,7 +36,7 @@ const NIMBUS_CSS = `
   font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   transform:translateZ(0);will-change:transform}
-.nimbus-nav[data-tone="dark"]{--n-tint:rgba(12,13,15,.82);--n-fg:#FAF7F2;--n-fg-soft:rgba(250,247,242,.58);--n-rim:rgba(255,255,255,.22)}
+.nimbus-nav[data-tone="dark"]{--n-tint:rgba(0,0,0,.86);--n-fg:#FAF7F2;--n-fg-soft:rgba(250,247,242,.56);--n-rim:rgba(255,255,255,.2)}
 .nimbus-glass{position:absolute;inset:0;border-radius:inherit;z-index:-2;overflow:hidden;background:var(--n-tint);
   -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
   box-shadow:inset 0 1px 0.5px var(--n-rim),inset 0 0 0 1px rgba(255,255,255,.12),0 14px 32px -8px rgba(0,0,0,.72),0 4px 10px rgba(0,0,0,.4)}
