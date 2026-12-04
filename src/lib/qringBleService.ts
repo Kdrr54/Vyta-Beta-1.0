@@ -367,7 +367,7 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 21 &&
+            parsed?.cfgVer === 22 &&
             typeof parsed?.minutes === 'number' &&
             (parsed.minutes === 0 || parsed.minutes === 30 || parsed.minutes === 60) &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
@@ -1969,7 +1969,7 @@ class QRingBleService {
       localStorage.setItem(
         'vyta_hw_programmed_interval',
         JSON.stringify({
-          cfgVer: 21,
+          cfgVer: 22,
           deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
           minutes: mins,
           ts: Date.now(),
@@ -2131,9 +2131,9 @@ class QRingBleService {
           await this.executeSdkCmd(0x36, [0x01], 340);
         }
 
-        // 4. Configure Scheduled SpO2 (0x2C — BloodOxygenSettingReq: ON 30m in Performance, OFF in Endurance/Pause)
-        const wantSpo2 = isPerformance;
-        const validSpo2Int = isPerformance ? 30 : Math.max(10, this.spo2Interval || 30);
+        // 4. Configure Scheduled SpO2 (0x2C — BloodOxygenSettingReq: ON 60m in Endurance, ON 30m in Performance, OFF in Pause)
+        const wantSpo2 = isActive;
+        const validSpo2Int = isPerformance ? 30 : 60;
         await this.executeSdkCmd(0x2C, [0x02, wantSpo2 ? 0x01 : 0x00, validSpo2Int], 360);
         let spo2Verify = await this.executeSdkCmd(0x2C, [0x01], 360);
         if (spo2Verify && spo2Verify.length >= 3 && (spo2Verify[2] === 1) !== wantSpo2) {
@@ -2141,8 +2141,8 @@ class QRingBleService {
           spo2Verify = await this.executeSdkCmd(0x2C, [0x01], 340);
         }
 
-        // 5. Configure Scheduled HRV (0x38 — HrvSettingReq: ON in Performance, OFF in Endurance/Pause)
-        const wantHrv = isPerformance;
+        // 5. Configure Scheduled HRV (0x38 — HrvSettingReq: ON in Endurance & Performance, OFF in Pause)
+        const wantHrv = isActive;
         await this.executeSdkCmd(0x38, [0x02, wantHrv ? 0x01 : 0x00], 360);
         const hrvVerify = await this.executeSdkCmd(0x38, [0x01], 360);
 
@@ -2191,9 +2191,9 @@ class QRingBleService {
         this.persistProgrammedSchedule(mins);
 
         console.log(
-          `[Aurel BLE] QCBandSDK v21 applied (${isPerformance ? 'Performance 30m' : isActive ? 'Endurance 60m' : 'Pause'}): ` +
+          `[Aurel BLE] QCBandSDK v22 applied (${isPerformance ? 'Performance 30m' : isActive ? 'Endurance 60m' : 'Pause'}): ` +
             `HR=${confirmedHrEnabled ? `${confirmedHrMins}m` : 'OFF'}, ` +
-            `SpO2=${this.hardwareConfigStatus.spo2Enabled ? 'ON' : 'OFF'}, ` +
+            `SpO2=${this.hardwareConfigStatus.spo2Enabled ? `${validSpo2Int}m` : 'OFF'}, ` +
             `HRV=${this.hardwareConfigStatus.hrvEnabled ? 'ON' : 'OFF'}, ` +
             `Stress=OFF, RRI=OFF, Emotion=OFF, Temp=${wantTemp ? `${tempTargetMins}m` : 'OFF'}`
         );
@@ -4223,8 +4223,9 @@ class QRingBleService {
       this.emitHardwareConfig();
 
       if (!this.isApplyingSensorConfig) {
-        const isPerformance = this.configuredIntervalMinutes > 0 && this.configuredIntervalMinutes <= 30;
-        const expectedOn = (isSpo2 || isHrv) ? isPerformance : false;
+        const isActiveMode = this.configuredIntervalMinutes > 0;
+        const isPerformance = isActiveMode && this.configuredIntervalMinutes <= 30;
+        const expectedOn = (isSpo2 || isHrv) ? isActiveMode : false;
         if (isEnabled !== expectedOn && Date.now() - this.lastSecondaryFixAt > 5000) {
           this.lastSecondaryFixAt = Date.now();
           console.warn(`[Aurel BLE] ${sensorName} mismatch (ring=${isEnabled ? 'ON' : 'OFF'}, expected=${expectedOn ? 'ON' : 'OFF'}). Enforcing QCBandSDK...`);
@@ -4235,7 +4236,7 @@ class QRingBleService {
               .then(() => this.executeSdkCmd(0x36, [0x01], 340))
               .catch(() => {});
           } else if (isSpo2) {
-            const spo2Int = expectedOn ? 30 : Math.max(10, this.spo2Interval || 30);
+            const spo2Int = isPerformance ? 30 : 60;
             this.executeSdkCmd(0x2C, [0x02, expectedOn ? 0x01 : 0x00, spo2Int], 360)
               .then(() => this.executeSdkCmd(0x2C, [0x01], 340))
               .catch(() => {});

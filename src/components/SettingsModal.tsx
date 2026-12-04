@@ -711,10 +711,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       bio: isEn
                         ? 'All metrics measured every 30 min for detailed tracking.'
                         : 'Toutes les mesures toutes les 30 min pour un suivi précis.',
-                      accent: '#A78BFA',
-                      accentBg: 'rgba(167, 139, 250, 0.12)',
-                      accentBorder: 'rgba(167, 139, 250, 0.45)',
-                      accentGlow: '0 0 16px rgba(167, 139, 250, 0.14)',
+                      accent: '#FAF7F2',
+                      accentBg: 'rgba(255, 255, 255, 0.09)',
+                      accentBorder: 'rgba(255, 255, 255, 0.32)',
+                      accentGlow: 'none',
                       isActive: (sensorIntervals?.heartRate || '1h') === '30min',
                       action: () => {
                         triggerHaptic();
