@@ -1,16 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { Sparkles, ShieldCheck, Clock } from 'lucide-react';
+import { Sparkles, ShieldCheck, Clock, X } from 'lucide-react';
 import { evaluateDailyImmunity, IMMUNITY_MIN_DAY_SAMPLES } from '../lib/immunityRadar';
 
 interface ImmunityRadarProps {
   anomaly: { tempDelta: number; hrvDelta: number; detectedAtTs?: number } | null;
   hasHrv?: boolean;
   hasTemp?: boolean;
+  compact?: boolean;
 }
 
-export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = false, hasTemp = false }) => {
+export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = false, hasTemp = false, compact = false }) => {
   const { t, isFirstLaunch, cardThemeMode, language, weekData, selectedDay } = useApp();
+  const [showDetail, setShowDetail] = useState(false);
   const isMono = cardThemeMode === 'monochrome';
   const isEn = language === 'en';
 
@@ -47,7 +49,32 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
     return isEn ? `Detected ${dayStr} at ${hhmm}` : `Détectée le ${dayStr} à ${hhmm}`;
   }, [hasAnomaly, anomaly, isEn]);
 
-  return (
+  const accentColor = hasAnomaly ? '#FF453A' : (isMono ? '#FAF7F2' : '#34D399');
+  const compactStatusLabel = !hasData
+    ? '--'
+    : hasAnomaly
+      ? (isEn ? 'Alert' : 'Alerte')
+      : dailyEval.status === 'collecting'
+        ? `${dailyEval.sampleCount}/${IMMUNITY_MIN_DAY_SAMPLES}`
+        : (isEn ? 'Optimal' : 'Optimal');
+
+  const compactSubLabel = !hasData
+    ? (isEn ? 'Awaiting ring' : 'En attente')
+    : hasAnomaly
+      ? (isEn ? 'Anomaly detected' : 'Anomalie détectée')
+      : dailyEval.status === 'collecting'
+        ? (isEn ? 'Day scan active' : 'Analyse journée')
+        : (isEn ? `Shield · ${dailyEval.sampleCount} pts` : `Bouclier · ${dailyEval.sampleCount} relevés`);
+
+  const progressPct = !hasData
+    ? 0
+    : hasAnomaly
+      ? 100
+      : dailyEval.status === 'collecting'
+        ? Math.min(100, Math.round((dailyEval.sampleCount / IMMUNITY_MIN_DAY_SAMPLES) * 100))
+        : 100;
+
+  const fullCard = (
     <div
       className={`immunity-radar-card ${hasAnomaly ? 'anomaly-active' : ''}`}
       style={{
@@ -251,5 +278,169 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
         </div>
       )}
     </div>
+  );
+
+  if (!compact) {
+    return fullCard;
+  }
+
+  return (
+    <>
+      <div
+        onClick={() => setShowDetail(true)}
+        role="button"
+        tabIndex={0}
+        title={isEn ? 'Open Immunity Radar details' : "Ouvrir le détail du Radar d'Immunité"}
+        style={{
+          position: 'relative',
+          minHeight: '160px',
+          padding: '16px 15px 14px 15px',
+          borderRadius: '26px',
+          overflow: 'hidden',
+          cursor: 'pointer',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          background: hasAnomaly
+            ? 'radial-gradient(ellipse at 50% 105%, rgba(255, 69, 58, 0.34) 0%, rgba(255, 45, 85, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'
+            : (isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 105%, rgba(52, 211, 153, 0.34) 0%, rgba(16, 185, 129, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'),
+          backdropFilter: 'blur(26px)',
+          WebkitBackdropFilter: 'blur(26px)',
+          borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+          borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+          borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+          borderBottom: hasAnomaly
+            ? '1.5px solid rgba(255, 69, 58, 0.75)'
+            : (isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(52, 211, 153, 0.72)'),
+          boxShadow: hasAnomaly
+            ? '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.2)'
+            : (isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.18)'),
+          userSelect: 'none',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+            {isEn ? <>Immunity<br />Radar</> : <>Radar<br />d’Immunité</>}
+          </span>
+          <div
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '50%',
+              background: hasAnomaly
+                ? 'rgba(255, 69, 58, 0.18)'
+                : (isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(52, 211, 153, 0.16)'),
+              border: hasAnomaly
+                ? '1px solid rgba(255, 69, 58, 0.45)'
+                : (isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(52, 211, 153, 0.4)'),
+              boxShadow: hasAnomaly
+                ? '0 0 12px rgba(255, 69, 58, 0.35)'
+                : (isMono ? 'none' : '0 0 12px rgba(52, 211, 153, 0.26)'),
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {hasAnomaly ? (
+              <div
+                className="immunity-dot"
+                style={{
+                  backgroundColor: '#FF453A',
+                  boxShadow: '0 0 10px rgba(255, 69, 58, 0.9)',
+                }}
+              />
+            ) : (
+              <ShieldCheck size={16} color={accentColor} strokeWidth={1.8} />
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
+          <span
+            style={{
+              fontSize: compactStatusLabel.length > 5 ? '26px' : '30px',
+              fontWeight: 300,
+              color: hasAnomaly ? '#FF6961' : '#FAF7F2',
+              lineHeight: 1.05,
+              letterSpacing: '-0.6px',
+            }}
+          >
+            {compactStatusLabel}
+          </span>
+          <span style={{ fontSize: '10.5px', color: accentColor, marginTop: '4px', fontWeight: 600, textAlign: 'center' }}>
+            {compactSubLabel}
+          </span>
+        </div>
+
+        <div style={{ position: 'relative', width: '100%', paddingTop: '8px', paddingBottom: '4px' }}>
+          <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.12)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${progressPct}%`,
+                height: '100%',
+                borderRadius: '3px',
+                background: hasAnomaly ? '#FF453A' : (isMono ? '#FAF7F2' : '#34D399'),
+                boxShadow: hasAnomaly
+                  ? '0 0 10px rgba(255, 69, 58, 0.9)'
+                  : (isMono ? '0 0 8px rgba(255, 255, 255, 0.7)' : '0 0 10px rgba(52, 211, 153, 0.85)'),
+                transition: 'width 0.4s ease',
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {showDetail && (
+        <div
+          onClick={() => setShowDetail(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(0, 0, 0, 0.78)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: '420px', position: 'relative' }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowDetail(false)}
+              aria-label={isEn ? 'Close' : 'Fermer'}
+              style={{
+                position: 'absolute',
+                top: '-44px',
+                right: '0',
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                background: 'rgba(255, 255, 255, 0.12)',
+                border: '1px solid rgba(255, 255, 255, 0.18)',
+                color: '#FAF7F2',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <X size={16} />
+            </button>
+            {fullCard}
+          </div>
+        </div>
+      )}
+    </>
   );
 };

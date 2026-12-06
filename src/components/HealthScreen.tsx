@@ -645,88 +645,14 @@ export const HealthScreen: React.FC = () => {
           ===================================================================== */}
       <div className="metrics-grid-2" style={{ gap: '12px' }}>
         {/* -----------------------------------------------------------------
-            CARD 1: "Équilibre nerveux" (96% / VRC) - LIME
+            CARD 1: "Radar d'Immunité" (en haut à gauche des Pas effectués)
             ----------------------------------------------------------------- */}
-        <div
-          onClick={() => openMetricDetail('hrv')}
-          role="button"
-          tabIndex={0}
-          title="Ouvrir le suivi détaillé 24h de l'équilibre neuronal & VRC"
-          style={{
-            position: 'relative',
-            minHeight: '160px',
-            padding: '16px 15px 14px 15px',
-            borderRadius: '26px',
-            overflow: 'hidden',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            background: isMono
-              ? '#050506'
-              : 'radial-gradient(ellipse at 50% 105%, rgba(217, 249, 112, 0.38) 0%, rgba(163, 204, 62, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
-            backdropFilter: 'blur(26px)',
-            WebkitBackdropFilter: 'blur(26px)',
-            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.75)',
-            boxShadow: isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(217, 249, 112, 0.2)',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
-              {language === 'fr' ? <>Équilibre nerveux<br />optimal</> : <>Optimal neural<br />balance</>}
-            </span>
-            <div
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(217, 249, 112, 0.16)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(217, 249, 112, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(217, 249, 112, 0.28)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Brain size={16} color={isMono ? "#FAF7F2" : "#D9F970"} strokeWidth={1.8} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline' }}>
-              <span style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-1px' }}>
-                {dayData.hrv && dayData.hrv > 0 ? dayData.hrv : '--'}
-              </span>
-              {dayData.hrv && dayData.hrv > 0 ? (
-                <span style={{ fontSize: '15px', fontWeight: 400, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#D9F970', marginLeft: '3px' }}>ms</span>
-              ) : null}
-            </div>
-            <span style={{ fontSize: '10.5px', color: isMono ? '#FAF7F2' : '#D9F970', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
-              {dayData.hrv && dayData.hrv > 0 ? (
-                <span>{language === 'fr' ? 'VRC · Normal' : 'HRV · Normal'}</span>
-              ) : (
-                <span>--</span>
-              )}
-            </span>
-          </div>
-
-          <svg width="100%" height="26" viewBox="0 0 150 26" fill="none" style={{ overflow: 'visible', marginTop: '2px' }}>
-            <path d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 3, 45 13 T 90 13 T 135 13 T 150 9"} stroke={isMono ? "rgba(250, 247, 242, 0.3)" : "rgba(217, 249, 112, 0.25)"} strokeWidth="1.2" fill="none" />
-            <path
-              d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 23, 45 13 T 90 13 T 135 13 T 150 17"}
-              stroke={isMono ? '#FAF7F2' : '#D9F970'}
-              strokeWidth="1.6"
-              fill="none"
-              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 7px rgba(217, 249, 112, 0.85))' }}
-            />
-          </svg>
-        </div>
+        <ImmunityRadar
+          compact
+          anomaly={dayData.anomaly}
+          hasHrv={dayData.hrv > 0}
+          hasTemp={(dayData.skinTemp ?? 0) > 0 || dayData.tempDelta !== 0}
+        />
 
         {/* -----------------------------------------------------------------
             CARD 2: "Pas effectués" (Calories & Activité) - VIBRANT ORANGE
@@ -826,13 +752,13 @@ export const HealthScreen: React.FC = () => {
         </div>
 
         {/* -----------------------------------------------------------------
-            CARD 3: "Oxygène dans le sang" (SpO2) - LUMINOUS FUCHSIA / ORCHID
+            CARD 3: "Équilibre nerveux" (VRC / HRV — à la place de la SpO2)
             ----------------------------------------------------------------- */}
         <div
-          onClick={() => openMetricDetail('spo2')}
+          onClick={() => openMetricDetail('hrv')}
           role="button"
           tabIndex={0}
-          title="Ouvrir le suivi détaillé 24h de l'Oxygénation SpO2"
+          title="Ouvrir le suivi détaillé 24h de l'équilibre neuronal & VRC"
           style={{
             position: 'relative',
             minHeight: '160px',
@@ -845,75 +771,68 @@ export const HealthScreen: React.FC = () => {
             justifyContent: 'space-between',
             background: isMono
               ? '#050506'
-              : 'radial-gradient(ellipse at 60% 108%, rgba(217, 70, 239, 0.38) 0%, rgba(162, 28, 175, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+              : 'radial-gradient(ellipse at 50% 105%, rgba(217, 249, 112, 0.38) 0%, rgba(163, 204, 62, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             backdropFilter: 'blur(26px)',
             WebkitBackdropFilter: 'blur(26px)',
             borderTop: '1px solid rgba(255, 248, 240, 0.16)',
             borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
             borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(232, 121, 249, 0.75)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.75)',
             boxShadow: isMono
               ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(232, 121, 249, 0.2)',
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(217, 249, 112, 0.2)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
-              {language === 'fr' ? <>Oxygène dans<br />le sang</> : <>Blood<br />Oxygen</>}
+              {language === 'fr' ? <>Équilibre nerveux<br />optimal</> : <>Optimal neural<br />balance</>}
             </span>
             <div
               style={{
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(232, 121, 249, 0.18)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(232, 121, 249, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(232, 121, 249, 0.28)',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(217, 249, 112, 0.16)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(217, 249, 112, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(217, 249, 112, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Droplets size={16} color={isMono ? "#FAF7F2" : "#E879F9"} fill={isMono ? "transparent" : "rgba(232, 121, 249, 0.2)"} strokeWidth={1.8} />
+              <Brain size={16} color={isMono ? "#FAF7F2" : "#D9F970"} strokeWidth={1.8} />
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: '4px' }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'baseline' }}>
-                <span style={{ fontSize: '30px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-0.8px' }}>
-                  {isFirstLaunch || !dayData.spo2 ? '--' : Math.round(dayData.spo2)}
-                </span>
-                {dayData.spo2 && dayData.spo2 > 0 ? <span style={{ fontSize: '14px', fontWeight: 300, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#E879F9', marginLeft: '1px' }}>%</span> : null}
-              </div>
-              <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.65)' : '#F0ABFC', marginTop: '2px', display: 'block', fontWeight: 600 }}>
-                {dayData.spo2 && dayData.spo2 > 0 ? (language === 'fr' ? 'Normal (95-100%)' : 'Optimal (95-100%)') : '--'}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline' }}>
+              <span style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-1px' }}>
+                {dayData.hrv && dayData.hrv > 0 ? dayData.hrv : '--'}
               </span>
+              {dayData.hrv && dayData.hrv > 0 ? (
+                <span style={{ fontSize: '15px', fontWeight: 400, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#D9F970', marginLeft: '3px' }}>ms</span>
+              ) : null}
             </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <span style={{ fontSize: '9.5px', color: isMono ? '#FAF7F2' : '#F0ABFC', marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '2px', fontWeight: 600 }}>
-                {dayData.spo2 && dayData.spo2 > 0
-                  ? dayData.spo2Min && dayData.spo2Max
-                    ? `${dayData.spo2Min}-${dayData.spo2Max}%`
-                    : `${Math.round(dayData.spo2)}%`
-                  : '--'}
-              </span>
-              <svg width="68" height="36" viewBox="0 0 78 42" style={{ overflow: 'visible' }}>
-                <path d="M 10 38 A 29 29 0 0 1 68 38" fill="none" stroke={isMono ? "rgba(255, 255, 255, 0.25)" : "rgba(232, 121, 249, 0.25)"} strokeWidth="1" strokeDasharray="2 2.5" />
-                <path
-                  d="M 4 38 A 35 35 0 0 1 74 38"
-                  fill="none"
-                  stroke={isMono ? '#FAF7F2' : '#E879F9'}
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(232, 121, 249, 0.9))' }}
-                />
-                <circle cx="56" cy="10" r="3.5" fill="#FAF7F2" stroke={isMono ? '#0A0A0C' : '#E879F9'} strokeWidth="1.8" />
-              </svg>
-            </div>
+            <span style={{ fontSize: '10.5px', color: isMono ? '#FAF7F2' : '#D9F970', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
+              {dayData.hrv && dayData.hrv > 0 ? (
+                <span>{language === 'fr' ? 'VRC · Normal' : 'HRV · Normal'}</span>
+              ) : (
+                <span>--</span>
+              )}
+            </span>
           </div>
+
+          <svg width="100%" height="26" viewBox="0 0 150 26" fill="none" style={{ overflow: 'visible', marginTop: '2px' }}>
+            <path d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 3, 45 13 T 90 13 T 135 13 T 150 9"} stroke={isMono ? "rgba(250, 247, 242, 0.3)" : "rgba(217, 249, 112, 0.25)"} strokeWidth="1.2" fill="none" />
+            <path
+              d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 23, 45 13 T 90 13 T 135 13 T 150 17"}
+              stroke={isMono ? '#FAF7F2' : '#D9F970'}
+              strokeWidth="1.6"
+              fill="none"
+              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 7px rgba(217, 249, 112, 0.85))' }}
+            />
+          </svg>
         </div>
 
         {/* -----------------------------------------------------------------
@@ -1201,12 +1120,6 @@ export const HealthScreen: React.FC = () => {
           />
         );
       })()}
-
-      <ImmunityRadar
-        anomaly={dayData.anomaly}
-        hasHrv={dayData.hrv > 0}
-        hasTemp={(dayData.skinTemp ?? 0) > 0 || dayData.tempDelta !== 0}
-      />
 
       {/* =====================================================================
           COMPACT SLEEP DURATION CARD ("Temps passé à dormir")
