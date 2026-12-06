@@ -709,8 +709,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       title: 'Performance',
                       sub: '30m · ~3j',
                       bio: isEn
-                        ? 'All metrics measured every 30 min for detailed tracking.'
-                        : 'Toutes les mesures toutes les 30 min pour un suivi précis.',
+                        ? 'HR, HRV & Temp every 30 min · SpO2 overnight (22:00–08:00).'
+                        : 'FC, VRC & Temp toutes les 30 min · SpO2 la nuit (22h–8h).',
                       accent: '#FAF7F2',
                       accentBg: 'rgba(255, 255, 255, 0.09)',
                       accentBorder: 'rgba(255, 255, 255, 0.32)',
@@ -733,10 +733,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     {
                       id: '1h',
                       title: 'Endurance',
-                      sub: '1h · ~5j',
+                      sub: '1h · ~5–6j',
                       bio: isEn
-                        ? 'All metrics spaced to 1h to maximize battery life.'
-                        : 'Toutes les mesures espacées à 1 h pour maximiser l’autonomie.',
+                        ? 'HR, HRV & Temp every 1h · SpO2 overnight (22:00–08:00) for max battery.'
+                        : 'FC, VRC & Temp chaque 1 h · SpO2 la nuit uniquement (22h–8h).',
                       accent: '#30D158',
                       accentBg: 'rgba(48, 209, 88, 0.11)',
                       accentBorder: 'rgba(48, 209, 88, 0.45)',
