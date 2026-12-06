@@ -1095,40 +1095,38 @@ export const SleepScreen: React.FC = () => {
             {isEn ? 'Nocturnal Biometrics' : 'Biomarqueurs Nocturnes'}
           </span>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             {/* Creux Cardiaque */}
             <div
+              className="aurel-bento-card aurel-bento-mono"
               onClick={() => openMetricDetail('bpm')}
               role="button"
               tabIndex={0}
               style={{
-                background: '#11121A',
-                border: '1px solid rgba(255, 69, 58, 0.18)',
-                borderRadius: '16px',
-                padding: '12px 14px',
+                borderRadius: '20px',
+                padding: '14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: '8px',
-                transition: 'border-color 0.2s ease',
+                gap: '10px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.55)', fontWeight: 600, textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                   {isEn ? 'Resting Nadir' : 'Creux Cardiaque'}
                 </span>
                 <Heart size={13} color="#FF453A" fill="#FF453A" />
               </div>
 
               <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                  <span style={{ fontSize: '22px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-display)' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalBpmVal !== null ? nocturnalBpmVal : '--'}
                   </span>
-                  <span style={{ fontSize: '10px', color: '#FF453A', fontWeight: 600 }}>BPM</span>
+                  <span style={{ fontSize: '10.5px', color: '#FF453A', fontWeight: 600 }}>BPM</span>
                 </div>
-                <span style={{ fontSize: '9px', color: 'rgba(250, 247, 242, 0.45)' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
                   {nocturnalBpmVal !== null ? (isEn ? 'Lowest BPM' : 'Minimum au repos') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
@@ -1136,37 +1134,35 @@ export const SleepScreen: React.FC = () => {
 
             {/* VRC Nocturne */}
             <div
+              className="aurel-bento-card aurel-bento-mono"
               onClick={() => openMetricDetail('hrv')}
               role="button"
               tabIndex={0}
               style={{
-                background: '#11121A',
-                border: '1px solid rgba(217, 249, 112, 0.18)',
-                borderRadius: '16px',
-                padding: '12px 14px',
+                borderRadius: '20px',
+                padding: '14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: '8px',
-                transition: 'border-color 0.2s ease',
+                gap: '10px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.55)', fontWeight: 600, textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                   {isEn ? 'Nightly HRV' : 'VRC Nocturne'}
                 </span>
                 <Activity size={13} color="#D9F970" />
               </div>
 
               <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                  <span style={{ fontSize: '22px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-display)' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalHrvVal !== null ? nocturnalHrvVal : '--'}
                   </span>
-                  <span style={{ fontSize: '10px', color: '#D9F970', fontWeight: 600 }}>ms</span>
+                  <span style={{ fontSize: '10.5px', color: '#D9F970', fontWeight: 600 }}>ms</span>
                 </div>
-                <span style={{ fontSize: '9px', color: 'rgba(250, 247, 242, 0.45)' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
                   {nocturnalHrvVal !== null ? (isEn ? 'Parasympathetic' : 'Équilibre nerveux') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
@@ -1174,37 +1170,35 @@ export const SleepScreen: React.FC = () => {
 
             {/* Fréquence Respiratoire Nocturne */}
             <div
+              className="aurel-bento-card aurel-bento-mono"
               onClick={() => openMetricDetail('resp')}
               role="button"
               tabIndex={0}
               style={{
-                background: '#11121A',
-                border: '1px solid rgba(56, 189, 248, 0.18)',
-                borderRadius: '16px',
-                padding: '12px 14px',
+                borderRadius: '20px',
+                padding: '14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: '8px',
-                transition: 'border-color 0.2s ease',
+                gap: '10px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.55)', fontWeight: 600, textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                   {isEn ? 'Respiratory Rate' : 'Fréquence Resp.'}
                 </span>
                 <Wind size={13} color="#38BDF8" />
               </div>
 
               <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                  <span style={{ fontSize: '22px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-display)' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalRespVal !== null ? nocturnalRespVal : '--'}
                   </span>
-                  <span style={{ fontSize: '10px', color: '#38BDF8', fontWeight: 600 }}>RPM</span>
+                  <span style={{ fontSize: '10.5px', color: '#38BDF8', fontWeight: 600 }}>RPM</span>
                 </div>
-                <span style={{ fontSize: '9px', color: 'rgba(250, 247, 242, 0.45)' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
                   {nocturnalRespVal !== null ? (isEn ? 'Nocturnal RSA' : 'Ventilation calme') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
@@ -1212,37 +1206,35 @@ export const SleepScreen: React.FC = () => {
 
             {/* SpO2 Nocturne */}
             <div
+              className="aurel-bento-card aurel-bento-mono"
               onClick={() => openMetricDetail('spo2')}
               role="button"
               tabIndex={0}
               style={{
-                background: '#11121A',
-                border: '1px solid rgba(232, 121, 249, 0.18)',
-                borderRadius: '16px',
-                padding: '12px 14px',
+                borderRadius: '20px',
+                padding: '14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: '8px',
-                transition: 'border-color 0.2s ease',
+                gap: '10px',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.55)', fontWeight: 600, textTransform: 'uppercase' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                   {isEn ? 'Oxygenation' : 'SpO2 Nocturne'}
                 </span>
-                <Droplets size={13} color="#E879F9" fill="#E879F9" />
+                <Droplets size={13} color="#38BDF8" fill="rgba(56, 189, 248, 0.35)" />
               </div>
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                  <span style={{ fontSize: '22px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-display)' }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalSpo2Val !== null ? nocturnalSpo2Val : '--'}
                   </span>
-                  <span style={{ fontSize: '10px', color: '#E879F9', fontWeight: 600 }}>%</span>
+                  <span style={{ fontSize: '10.5px', color: '#38BDF8', fontWeight: 600 }}>%</span>
                 </div>
-                <span style={{ fontSize: '9px', color: 'rgba(250, 247, 242, 0.45)' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
                   {nocturnalSpo2Val !== null ? (isEn ? 'Normal saturation' : 'Oxygénation calme') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
@@ -1250,15 +1242,14 @@ export const SleepScreen: React.FC = () => {
 
             {/* Creux Thermique */}
             <div
+              className="aurel-bento-card aurel-bento-mono"
               onClick={() => openMetricDetail('temp')}
               role="button"
               tabIndex={0}
               style={{
                 gridColumn: 'span 2',
-                background: '#11121A',
-                border: '1px solid rgba(251, 146, 60, 0.18)',
-                borderRadius: '16px',
-                padding: '12px 16px',
+                borderRadius: '20px',
+                padding: '14px 16px',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',

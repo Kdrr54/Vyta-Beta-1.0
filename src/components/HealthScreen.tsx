@@ -92,6 +92,46 @@ export const HealthScreen: React.FC = () => {
   }, []);
 
   const stepsProgress = Math.min(100, Math.round(((dayData.steps || 0) / stepsGoal) * 100));
+
+  const buildMiniSparkline = (
+    rawLog: number[] | undefined,
+    width: number,
+    height: number,
+    minValid = 1,
+    maxValid = 999
+  ) => {
+    const pts: number[] = Array.isArray(rawLog)
+      ? rawLog.filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= minValid && v <= maxValid)
+      : [];
+    if (pts.length < 2) {
+      return { lineD: `M 2 ${(height / 2).toFixed(1)} L ${(width - 2).toFixed(1)} ${(height / 2).toFixed(1)}`, areaD: '', endPt: null as { x: number; y: number } | null, hasPoints: false };
+    }
+    const recent = pts.slice(-16);
+    const lo = Math.min(...recent);
+    const hi = Math.max(...recent);
+    const span = Math.max(1, hi - lo);
+    const padY = 4;
+    const usableH = height - padY * 2;
+    const coords = recent.map((v, i) => ({
+      x: 2 + (i / (recent.length - 1)) * (width - 6),
+      y: padY + (1 - (v - lo) / span) * usableH,
+    }));
+    let lineD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+    for (let i = 1; i < coords.length; i++) {
+      const p0 = coords[i - 1];
+      const p1 = coords[i];
+      const cx = ((p0.x + p1.x) / 2).toFixed(1);
+      lineD += ` Q ${p0.x.toFixed(1)} ${p0.y.toFixed(1)}, ${cx} ${((p0.y + p1.y) / 2).toFixed(1)}`;
+    }
+    const last = coords[coords.length - 1];
+    lineD += ` T ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+    const areaD = `${lineD} L ${last.x.toFixed(1)} ${height} L ${coords[0].x.toFixed(1)} ${height} Z`;
+    return { lineD, areaD, endPt: last, hasPoints: true };
+  };
+
+  const hrvSpark = React.useMemo(() => buildMiniSparkline(dayData.hrvLog, 150, 26, 5, 250), [dayData.hrvLog]);
+  const stressSpark = React.useMemo(() => buildMiniSparkline(dayData.stressLog, 140, 22, 1, 100), [dayData.stressLog]);
+  const hrSpark = React.useMemo(() => buildMiniSparkline(dayData.hrLog, 140, 22, 35, 220), [dayData.hrLog]);
   const prevDayData = selectedDay > 0 ? (weekData && weekData[selectedDay - 1]) : null;
   const scoreDiffYesterday =
     prevDayData && prevDayData.score > 0 && prevDayData.sleep?.score > 0 && dayData.score > 0
@@ -658,6 +698,7 @@ export const HealthScreen: React.FC = () => {
             CARD 2: "Pas effectués" (Calories & Activité) - VIBRANT ORANGE
             ----------------------------------------------------------------- */}
         <div
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => {
             try { sessionStorage.setItem('vyta_pending_fit_subtab', 'steps'); } catch (_) {}
             window.dispatchEvent(new CustomEvent('vyta:open-fit-subtab', { detail: 'steps' }));
@@ -715,7 +756,7 @@ export const HealthScreen: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
-            <span style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-1px' }}>
+            <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
               {dayData.steps > 0 ? fmtNum(dayData.steps) : '--'}
             </span>
             <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.72)' : '#FDBA74', marginTop: '4px', fontWeight: 600 }}>
@@ -755,6 +796,7 @@ export const HealthScreen: React.FC = () => {
             CARD 3: "Équilibre nerveux" (VRC / HRV — à la place de la SpO2)
             ----------------------------------------------------------------- */}
         <div
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('hrv')}
           role="button"
           tabIndex={0}
@@ -807,7 +849,7 @@ export const HealthScreen: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
             <div style={{ display: 'flex', alignItems: 'baseline' }}>
-              <span style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-1px' }}>
+              <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                 {dayData.hrv && dayData.hrv > 0 ? dayData.hrv : '--'}
               </span>
               {dayData.hrv && dayData.hrv > 0 ? (
@@ -824,14 +866,26 @@ export const HealthScreen: React.FC = () => {
           </div>
 
           <svg width="100%" height="26" viewBox="0 0 150 26" fill="none" style={{ overflow: 'visible', marginTop: '2px' }}>
-            <path d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 3, 45 13 T 90 13 T 135 13 T 150 9"} stroke={isMono ? "rgba(250, 247, 242, 0.3)" : "rgba(217, 249, 112, 0.25)"} strokeWidth="1.2" fill="none" />
+            <defs>
+              <linearGradient id="aurelHrvFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isMono ? '#FAF7F2' : '#D9F970'} stopOpacity="0.22" />
+                <stop offset="100%" stopColor={isMono ? '#FAF7F2' : '#D9F970'} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {hrvSpark.hasPoints && hrvSpark.areaD ? (
+              <path d={hrvSpark.areaD} fill="url(#aurelHrvFill)" />
+            ) : null}
             <path
-              d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 23, 45 13 T 90 13 T 135 13 T 150 17"}
+              d={hrvSpark.hasPoints ? hrvSpark.lineD : (!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 23, 45 13 T 90 13 T 135 13 T 150 17")}
               stroke={isMono ? '#FAF7F2' : '#D9F970'}
-              strokeWidth="1.6"
+              strokeWidth="1.75"
+              strokeLinecap="round"
               fill="none"
-              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 7px rgba(217, 249, 112, 0.85))' }}
+              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.55))' : 'drop-shadow(0 0 7px rgba(217, 249, 112, 0.85))' }}
             />
+            {hrvSpark.endPt && (
+              <circle cx={hrvSpark.endPt.x} cy={hrvSpark.endPt.y} r="2.6" fill={isMono ? '#FAF7F2' : '#D9F970'} />
+            )}
           </svg>
         </div>
 
@@ -839,6 +893,7 @@ export const HealthScreen: React.FC = () => {
             CARD 4: "Température cutanée" - LUMINOUS GOLD / AMBER
             ----------------------------------------------------------------- */}
         <div
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('temp')}
           role="button"
           tabIndex={0}
@@ -890,7 +945,7 @@ export const HealthScreen: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', margin: '2px 0' }}>
-            <span style={{ fontSize: '30px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-0.8px' }}>
+            <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
               {skinTempAbs}
             </span>
             {skinTempAbs !== '--' && <span style={{ fontSize: '15px', fontWeight: 300, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#FBBF24', marginLeft: '1px' }}>°c</span>}
@@ -924,6 +979,7 @@ export const HealthScreen: React.FC = () => {
             CARD 5: "Niveau de Stress & Émotion" (SDK QC 0x73) - EMERALD MINT
             ----------------------------------------------------------------- */}
         <div
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('stress')}
           role="button"
           tabIndex={0}
@@ -987,7 +1043,7 @@ export const HealthScreen: React.FC = () => {
               <>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '2px 0' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
-                    <span style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-0.8px' }}>
+                    <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                       {sVal}
                     </span>
                     {hasStress ? <span style={{ fontSize: '11px', color: isMono ? 'rgba(250, 247, 242, 0.55)' : '#34D399', fontWeight: 600 }}>/100</span> : null}
@@ -998,14 +1054,26 @@ export const HealthScreen: React.FC = () => {
                 </div>
 
                 <svg width="100%" height="22" viewBox="0 0 140 22" fill="none" style={{ overflow: 'visible' }}>
-                  <path d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 4, 40 11 T 80 11 T 120 11 T 140 11"} stroke={isMono ? "rgba(250, 247, 242, 0.25)" : "rgba(52, 211, 153, 0.25)"} strokeWidth="1.2" fill="none" />
+                  <defs>
+                    <linearGradient id="aurelStressFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={isMono ? '#FAF7F2' : '#34D399'} stopOpacity="0.22" />
+                      <stop offset="100%" stopColor={isMono ? '#FAF7F2' : '#34D399'} stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  {stressSpark.hasPoints && stressSpark.areaD ? (
+                    <path d={stressSpark.areaD} fill="url(#aurelStressFill)" />
+                  ) : null}
                   <path
-                    d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 18, 40 11 T 80 11 T 120 11 T 140 7"}
+                    d={stressSpark.hasPoints ? stressSpark.lineD : (!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 18, 40 11 T 80 11 T 120 11 T 140 7")}
                     stroke={isMono ? '#FAF7F2' : '#34D399'}
-                    strokeWidth="1.8"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
                     fill="none"
-                    style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(52, 211, 153, 0.85))' }}
+                    style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.55))' : 'drop-shadow(0 0 7px rgba(52, 211, 153, 0.85))' }}
                   />
+                  {stressSpark.endPt && (
+                    <circle cx={stressSpark.endPt.x} cy={stressSpark.endPt.y} r="2.5" fill={isMono ? '#FAF7F2' : '#34D399'} />
+                  )}
                 </svg>
               </>
             );
@@ -1016,6 +1084,7 @@ export const HealthScreen: React.FC = () => {
             CARD 6: "Fréquence Cardiaque" (BPM) - CRIMSON / ROSE
             ----------------------------------------------------------------- */}
         <div
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('bpm')}
           role="button"
           tabIndex={0}
@@ -1070,7 +1139,7 @@ export const HealthScreen: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '2px 0' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
-              <span style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-0.8px' }}>
+              <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                 {bpmValue > 0 ? bpmValue : '--'}
               </span>
               {bpmValue > 0 ? <span style={{ fontSize: '11px', color: isMono ? 'rgba(250, 247, 242, 0.55)' : '#FF453A', fontWeight: 600 }}>bpm</span> : null}
@@ -1081,15 +1150,27 @@ export const HealthScreen: React.FC = () => {
           </div>
 
           <svg width="100%" height="22" viewBox="0 0 140 22" fill="none" style={{ overflow: 'visible' }}>
+            <defs>
+              <linearGradient id="aurelHrFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={isMono ? '#FAF7F2' : '#FF453A'} stopOpacity="0.22" />
+                <stop offset="100%" stopColor={isMono ? '#FAF7F2' : '#FF453A'} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {hrSpark.hasPoints && hrSpark.areaD ? (
+              <path d={hrSpark.areaD} fill="url(#aurelHrFill)" />
+            ) : null}
             <path
-              d={bpmValue === 0 ? "M 0 11 L 140 11" : "M 0 11 L 35 11 L 42 16 L 48 3 L 55 20 L 62 7 L 68 11 L 140 11"}
+              d={hrSpark.hasPoints ? hrSpark.lineD : (bpmValue === 0 ? "M 0 11 L 140 11" : "M 0 11 L 35 11 L 42 16 L 48 3 L 55 20 L 62 7 L 68 11 L 140 11")}
               stroke={isMono ? '#FAF7F2' : '#FF453A'}
-              strokeWidth="1.8"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
               fill="none"
-              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(255, 69, 58, 0.85))' }}
+              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.55))' : 'drop-shadow(0 0 7px rgba(255, 69, 58, 0.85))' }}
             />
+            {hrSpark.endPt && (
+              <circle cx={hrSpark.endPt.x} cy={hrSpark.endPt.y} r="2.5" fill={isMono ? '#FAF7F2' : '#FF453A'} />
+            )}
           </svg>
         </div>
       </div>
@@ -1135,6 +1216,7 @@ export const HealthScreen: React.FC = () => {
 
         return (
           <div
+            className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
             onClick={() => setTab('sleep')}
             role="button"
             tabIndex={0}

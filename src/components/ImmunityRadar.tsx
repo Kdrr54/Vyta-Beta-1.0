@@ -287,6 +287,7 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
   return (
     <>
       <div
+        className={`aurel-bento-card ${!hasAnomaly && isMono ? 'aurel-bento-mono' : ''}`}
         onClick={() => setShowDetail(true)}
         role="button"
         tabIndex={0}
@@ -313,11 +314,11 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
           borderRight: '1px solid rgba(255, 248, 240, 0.12)',
           borderBottom: hasAnomaly
             ? '1.5px solid rgba(255, 69, 58, 0.75)'
-            : (isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(52, 211, 153, 0.72)'),
+            : (isMono ? '1px solid rgba(255, 255, 255, 0.1)' : '1.5px solid rgba(52, 211, 153, 0.72)'),
           boxShadow: hasAnomaly
             ? '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.2)'
             : (isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              ? '0 14px 30px rgba(0, 0, 0, 0.55)'
               : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.18)'),
           userSelect: 'none',
         }}
@@ -327,23 +328,14 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
             {isEn ? <>Immunity<br />Radar</> : <>Radar<br />d’Immunité</>}
           </span>
           <div
+            className="aurel-icon-orb"
             style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '50%',
               background: hasAnomaly
                 ? 'rgba(255, 69, 58, 0.18)'
-                : (isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(52, 211, 153, 0.16)'),
+                : (isMono ? 'rgba(255, 255, 255, 0.07)' : 'rgba(52, 211, 153, 0.16)'),
               border: hasAnomaly
                 ? '1px solid rgba(255, 69, 58, 0.45)'
-                : (isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(52, 211, 153, 0.4)'),
-              boxShadow: hasAnomaly
-                ? '0 0 12px rgba(255, 69, 58, 0.35)'
-                : (isMono ? 'none' : '0 0 12px rgba(52, 211, 153, 0.26)'),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
+                : (isMono ? '1px solid rgba(255, 255, 255, 0.14)' : '1px solid rgba(52, 211, 153, 0.4)'),
             }}
           >
             {hasAnomaly ? (
@@ -362,12 +354,12 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
           <span
+            className="aurel-metric-num"
             style={{
               fontSize: compactStatusLabel.length > 5 ? '26px' : '30px',
               fontWeight: 300,
               color: hasAnomaly ? '#FF6961' : '#FAF7F2',
               lineHeight: 1.05,
-              letterSpacing: '-0.6px',
             }}
           >
             {compactStatusLabel}
