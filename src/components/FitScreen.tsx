@@ -62,7 +62,8 @@ import {
   ChevronUp,
   Activity,
   BarChart3,
-  Target
+  Target,
+  Shuffle
 } from 'lucide-react';
 
 export interface StoredRoute {
@@ -1109,6 +1110,144 @@ export const FitScreen: React.FC = () => {
     }
   };
 
+  const handleGenerateRandomRun = () => {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try { navigator.vibrate(20); } catch (_) {}
+    }
+
+    const presets = [
+      { title: 'Sortie Quais de Seine', location: 'Paris, France', lat: 48.8566, lng: 2.3385, minKm: 6.2, maxKm: 11.4, minPace: 275, maxPace: 335, elevPerKm: 6.5 },
+      { title: 'Boucle Bois de Boulogne', location: 'Paris, France', lat: 48.8626, lng: 2.2492, minKm: 8.0, maxKm: 14.5, minPace: 280, maxPace: 340, elevPerKm: 9.2 },
+      { title: 'Tempo Canal Saint-Martin', location: 'Paris, France', lat: 48.8719, lng: 2.3652, minKm: 5.0, maxKm: 8.6, minPace: 262, maxPace: 312, elevPerKm: 5.4 },
+      { title: 'Footing Parc de la Tête d’Or', location: 'Lyon, France', lat: 45.7772, lng: 4.8552, minKm: 5.5, maxKm: 10.5, minPace: 272, maxPace: 330, elevPerKm: 5.8 },
+      { title: 'Sortie Promenade des Anglais', location: 'Nice, France', lat: 43.6947, lng: 7.2560, minKm: 7.0, maxKm: 13.2, minPace: 270, maxPace: 325, elevPerKm: 4.5 },
+      { title: 'Endurance Bord du Lac', location: 'Annecy, France', lat: 45.8992, lng: 6.1350, minKm: 9.0, maxKm: 15.2, minPace: 285, maxPace: 345, elevPerKm: 11.5 },
+      { title: 'Matinale Quais de Garonne', location: 'Bordeaux, France', lat: 44.8412, lng: -0.5682, minKm: 5.8, maxKm: 10.2, minPace: 278, maxPace: 332, elevPerKm: 5.2 },
+    ];
+
+    const preset = presets[Math.floor(Math.random() * presets.length)];
+    const randBetween = (a: number, b: number) => a + Math.random() * (b - a);
+
+    const distanceKm = Math.round(randBetween(preset.minKm, preset.maxKm) * 100) / 100;
+    const paceSecPerKm = Math.round(randBetween(preset.minPace, preset.maxPace));
+    const durationSec = Math.round(distanceKm * paceSecPerKm);
+    const avgSpeedKmh = distanceKm / (durationSec / 3600);
+    const elevationM = Math.max(12, Math.round(distanceKm * preset.elevPerKm * randBetween(0.82, 1.22)));
+
+    // Generate organic closed GPS loop whose Haversine length closely matches distanceKm
+    const centerLat = preset.lat + randBetween(-0.004, 0.004);
+    const centerLng = preset.lng + randBetween(-0.004, 0.004);
+    const cosLat = Math.cos((centerLat * Math.PI) / 180);
+    const numPts = 96;
+    const rot = randBetween(0, Math.PI * 2);
+    const h2Amp = randBetween(0.14, 0.28);
+    const h2Phase = randBetween(0, Math.PI * 2);
+    const h3Amp = randBetween(0.08, 0.18);
+    const h3Phase = randBetween(0, Math.PI * 2);
+    const h4Amp = randBetween(0.04, 0.10);
+    const h4Phase = randBetween(0, Math.PI * 2);
+    const aspect = randBetween(0.72, 1.35);
+
+    const rawUnit: [number, number][] = [];
+    for (let i = 0; i <= numPts; i++) {
+      const t = (i / numPts) * Math.PI * 2;
+      const r =
+        1 +
+        h2Amp * Math.cos(2 * t + h2Phase) +
+        h3Amp * Math.cos(3 * t + h3Phase) +
+        h4Amp * Math.sin(4 * t + h4Phase);
+      const ux = r * Math.cos(t) * aspect;
+      const uy = r * Math.sin(t);
+      const rx = ux * Math.cos(rot) - uy * Math.sin(rot);
+      const ry = ux * Math.sin(rot) + uy * Math.cos(rot);
+      rawUnit.push([rx, ry]);
+    }
+    let unitPerim = 0;
+    for (let i = 1; i < rawUnit.length; i++) {
+      const dx = rawUnit[i][0] - rawUnit[i - 1][0];
+      const dy = rawUnit[i][1] - rawUnit[i - 1][1];
+      unitPerim += Math.hypot(dx, dy);
+    }
+    const kmPerUnit = unitPerim > 0 ? distanceKm / unitPerim : 1;
+    const realGpsPoints: [number, number][] = rawUnit.map(([rx, ry]) => {
+      const dLat = (ry * kmPerUnit) / 111.32;
+      const dLng = (rx * kmPerUnit) / (111.32 * cosLat);
+      return [
+        Number((centerLat + dLat).toFixed(6)),
+        Number((centerLng + dLng).toFixed(6)),
+      ];
+    });
+
+    // Coherent telemetry curve (warm-up -> aerobic/tempo steady -> slight cardiac drift + finish kick)
+    const sampleCount = 48;
+    const baseHr = Math.round(142 + Math.max(0, (avgSpeedKmh - 10) * 5.2) + randBetween(-4, 5));
+    const telemetryHistory: TelemetryPoint[] = [];
+    let hrSum = 0;
+    let cumDist = 0;
+    const speedProfile: number[] = [];
+    for (let i = 0; i <= sampleCount; i++) {
+      const frac = i / sampleCount;
+      const warmupFactor = frac < 0.1 ? 0.90 + frac : 1.0;
+      const kickFactor = frac > 0.88 ? 1.0 + (frac - 0.88) * 0.55 : 1.0;
+      const wave = 1 + 0.045 * Math.sin(frac * Math.PI * 5 + rot) + 0.025 * Math.cos(frac * Math.PI * 9);
+      speedProfile.push(avgSpeedKmh * warmupFactor * kickFactor * wave);
+    }
+    const avgRawSpeed = speedProfile.reduce((a, b) => a + b, 0) / speedProfile.length;
+    const speedScale = avgRawSpeed > 0 ? avgSpeedKmh / avgRawSpeed : 1;
+
+    for (let i = 0; i <= sampleCount; i++) {
+      const frac = i / sampleCount;
+      const timeSec = Math.round(frac * durationSec);
+      const speedKmh = Number((speedProfile[i] * speedScale).toFixed(1));
+      if (i > 0) {
+        const dtHours = (durationSec / sampleCount) / 3600;
+        cumDist += speedKmh * dtHours;
+      }
+      const distNorm = i === sampleCount ? distanceKm : Math.min(distanceKm, Number(cumDist.toFixed(2)));
+      const warmupDip = frac < 0.12 ? -18 * (1 - frac / 0.12) : 0;
+      const drift = frac * 9;
+      const speedDelta = (speedKmh - avgSpeedKmh) * 3.2;
+      const hrBpm = Math.max(115, Math.min(188, Math.round(baseHr + warmupDip + drift + speedDelta + Math.sin(frac * 14) * 2.5)));
+      hrSum += hrBpm;
+      telemetryHistory.push({
+        timeSec,
+        distanceKm: distNorm,
+        speedKmh,
+        hrBpm,
+      });
+    }
+    const avgHr = Math.round(hrSum / telemetryHistory.length);
+
+    const now = new Date();
+    const daysBack = Math.floor(Math.random() * 5);
+    const d = new Date(now.getTime() - daysBack * 86400000);
+    const dateStr =
+      daysBack === 0
+        ? `Aujourd'hui · ${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`
+        : d.toLocaleDateString(isEn ? 'en-US' : 'fr-FR', { day: 'numeric', month: 'short' });
+
+    const newRoute: StoredRoute = {
+      id: `route-rand-${Date.now()}`,
+      title: preset.title,
+      location: preset.location,
+      distanceKm,
+      durationSec,
+      elevationM,
+      avgHr,
+      dateStr,
+      pointsSvgPath: convertGpsPointsToSvgPath(realGpsPoints).pathD,
+      realGpsPoints,
+      progress: 1,
+      telemetryHistory,
+      isIndoor: false,
+    };
+
+    setStoredRoutes((prev) => [newRoute, ...prev]);
+    setRouteFilter('all');
+    setRouteModalTab('map');
+    setViewingRouteForMap(newRoute);
+  };
+
   const shareStoredRoute = (route: StoredRoute, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const speedVal = route.distanceKm > 0 && route.durationSec > 0
@@ -1865,15 +2004,33 @@ export const FitScreen: React.FC = () => {
                 </div>
               </div>
 
-              <button
-                type="button"
-                className="add-exercise-btn-main"
-                style={{ flex: '0 0 auto', padding: '7px 12px', fontSize: '12px', background: '#FFFFFF', color: '#000000' }}
-                onClick={() => setShowNewRouteModal(true)}
-              >
-                <Plus size={13} />
-                <span>{isEn ? 'New Route' : 'Nouveau trajet'}</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  className="add-exercise-btn-main"
+                  style={{
+                    flex: '0 0 auto',
+                    padding: '7px 10px',
+                    fontSize: '12px',
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    color: '#FAF7F2',
+                    border: '1px solid rgba(255, 255, 255, 0.18)',
+                  }}
+                  onClick={handleGenerateRandomRun}
+                >
+                  <Shuffle size={13} />
+                  <span>{isEn ? 'Random' : 'Aléatoire'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="add-exercise-btn-main"
+                  style={{ flex: '0 0 auto', padding: '7px 12px', fontSize: '12px', background: '#FFFFFF', color: '#000000' }}
+                  onClick={() => setShowNewRouteModal(true)}
+                >
+                  <Plus size={13} />
+                  <span>{isEn ? 'New Route' : 'Nouveau trajet'}</span>
+                </button>
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: '6px' }}>
