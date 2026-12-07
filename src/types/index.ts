@@ -3,6 +3,7 @@ export type AppTheme = 'dark' | 'ceramic' | 'alpine';
 export type CoachingPersona = 'analyst' | 'commander' | 'guardian';
 export type RingFinish = 'champagne' | 'gunmetal' | 'silver' | 'rose';
 export type BiologicalSex = 'femme' | 'homme';
+export type PrimaryGoal = 'sleep' | 'recovery' | 'sport' | 'stress';
 export type SleepStage = 'awake' | 'rem' | 'light' | 'deep';
 
 export interface Pt {
@@ -16,6 +17,7 @@ export interface UserProfile {
   heightCm: number;
   weightKg: number;
   sex: BiologicalSex;
+  primaryGoal?: PrimaryGoal;
 }
 
 export interface HypnogramBlock {

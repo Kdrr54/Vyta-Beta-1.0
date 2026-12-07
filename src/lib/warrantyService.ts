@@ -6,20 +6,36 @@ export interface WarrantyStatus {
   source: 'remote' | 'registry' | 'none';
 }
 
+export interface AccountMembershipStatus {
+  email: string | null;
+  founderNumber: number | null;
+  founderTotal: number;
+  aureliusActive: boolean;
+  aureliusPlan: 'trial_3m' | 'aurelius_monthly' | 'pack_aurelius_care' | 'none';
+  aurelCareActive: boolean;
+  aurelCarePlan: 'aurel_care' | 'pack_aurelius_care' | 'legal_2y' | 'none';
+  aurelCareExpiresAt?: string;
+  source: 'remote' | 'registry' | 'none';
+}
+
 export interface WarrantyRecord {
   active: boolean;
   plan?: string;
   expiresAt?: string;
+  founderNumber?: number;
+  aureliusActive?: boolean;
+  aureliusPlan?: 'trial_3m' | 'aurelius_monthly' | 'pack_aurelius_care' | 'none';
 }
 
 /**
- * Registre local des e-mails vérifiés Aurel Care (complété dynamiquement si une API Shopify/Supabase est configurée).
- * Par défaut vide : aucune garantie n'est accordée arbitrairement sans preuve d'achat.
+ * Registre local des e-mails vérifiés (complété dynamiquement par l'API Shopify / Customer Account).
+ * Par défaut vide : aucun statut payant n'est accordé arbitrairement sans preuve d'achat.
  */
 const VERIFIED_WARRANTY_REGISTRY: Record<string, WarrantyRecord> = {};
 
 const ACCOUNT_EMAIL_KEY = 'aurel_account_email';
 const WARRANTY_API_URL_KEY = 'aurel_warranty_api_url';
+const MEMBERSHIP_CACHE_KEY = 'aurel_membership_status';
 
 export function getAccountEmail(): string | null {
   if (typeof window === 'undefined') return null;
@@ -43,16 +59,41 @@ export function setAccountEmail(email: string | null): void {
   } catch (_) {}
 }
 
-/**
- * Vérifie la couverture Aurel Care associée à l'adresse e-mail de l'utilisateur.
- * Interroge le endpoint configuré (VITE_AUREL_WARRANTY_API / localStorage) si présent,
- * sinon vérifie strictement dans le registre vérifié.
- */
-export async function checkWarrantyForEmail(emailInput?: string | null): Promise<WarrantyStatus> {
-  const email = (emailInput ?? getAccountEmail())?.trim().toLowerCase() || null;
-  if (!email) {
-    return { email: null, active: false, source: 'none' };
+export function getCachedMembership(): AccountMembershipStatus | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(MEMBERSHIP_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as AccountMembershipStatus;
+  } catch {
+    return null;
   }
+}
+
+function saveCachedMembership(status: AccountMembershipStatus): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(MEMBERSHIP_CACHE_KEY, JSON.stringify(status));
+  } catch (_) {}
+}
+
+/**
+ * Récupère le badge Édition Fondateur (N° XXX / 200) + statuts Aurelius & Aurel Care
+ * associés à l'e-mail client (Shopify / API distante si configurée, sinon registre vérifié).
+ */
+export async function lookupAccountMembership(emailInput?: string | null): Promise<AccountMembershipStatus> {
+  const email = (emailInput ?? getAccountEmail())?.trim().toLowerCase() || null;
+  const empty: AccountMembershipStatus = {
+    email,
+    founderNumber: null,
+    founderTotal: 200,
+    aureliusActive: false,
+    aureliusPlan: 'none',
+    aurelCareActive: false,
+    aurelCarePlan: 'none',
+    source: 'none',
+  };
+  if (!email) return empty;
 
   const remoteEndpoint =
     (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AUREL_WARRANTY_API) ||
@@ -67,27 +108,62 @@ export async function checkWarrantyForEmail(emailInput?: string | null): Promise
       });
       if (res.ok) {
         const payload = await res.json();
-        return {
+        const careActive = Boolean(payload?.warranty?.active ?? payload?.active);
+        const aureliusActive = Boolean(payload?.aurelius?.active ?? payload?.aureliusActive);
+        const founderNum =
+          typeof payload?.founderNumber === 'number' && payload.founderNumber >= 1 && payload.founderNumber <= 200
+            ? Math.round(payload.founderNumber)
+            : null;
+        const result: AccountMembershipStatus = {
           email,
-          active: Boolean(payload?.active),
-          plan: typeof payload?.plan === 'string' ? payload.plan : undefined,
-          expiresAt: typeof payload?.expiresAt === 'string' ? payload.expiresAt : undefined,
+          founderNumber: founderNum,
+          founderTotal: 200,
+          aureliusActive,
+          aureliusPlan: payload?.aurelius?.plan || (aureliusActive ? 'trial_3m' : 'none'),
+          aurelCareActive: careActive,
+          aurelCarePlan: payload?.warranty?.plan || (careActive ? 'aurel_care' : 'none'),
+          aurelCareExpiresAt: typeof (payload?.warranty?.expiresAt ?? payload?.expiresAt) === 'string'
+            ? (payload?.warranty?.expiresAt ?? payload?.expiresAt)
+            : undefined,
           source: 'remote',
         };
+        saveCachedMembership(result);
+        return result;
       }
     } catch (_) {}
   }
 
   const record = VERIFIED_WARRANTY_REGISTRY[email];
-  if (record && record.active) {
-    return {
+  if (record) {
+    const result: AccountMembershipStatus = {
       email,
-      active: true,
-      plan: record.plan,
-      expiresAt: record.expiresAt,
+      founderNumber: record.founderNumber ?? null,
+      founderTotal: 200,
+      aureliusActive: Boolean(record.aureliusActive),
+      aureliusPlan: record.aureliusPlan || (record.aureliusActive ? 'trial_3m' : 'none'),
+      aurelCareActive: Boolean(record.active),
+      aurelCarePlan: (record.plan as AccountMembershipStatus['aurelCarePlan']) || (record.active ? 'aurel_care' : 'none'),
+      aurelCareExpiresAt: record.expiresAt,
       source: 'registry',
     };
+    saveCachedMembership(result);
+    return result;
   }
 
-  return { email, active: false, source: 'none' };
+  saveCachedMembership(empty);
+  return empty;
+}
+
+/**
+ * Vérifie la couverture Aurel Care associée à l'adresse e-mail de l'utilisateur.
+ */
+export async function checkWarrantyForEmail(emailInput?: string | null): Promise<WarrantyStatus> {
+  const m = await lookupAccountMembership(emailInput);
+  return {
+    email: m.email,
+    active: m.aurelCareActive,
+    plan: m.aurelCarePlan !== 'none' ? m.aurelCarePlan : undefined,
+    expiresAt: m.aurelCareExpiresAt,
+    source: m.source,
+  };
 }
