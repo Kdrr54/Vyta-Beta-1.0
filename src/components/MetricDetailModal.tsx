@@ -1122,11 +1122,8 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
   const validValues = validPoints.map((d) => d.value);
   const avgVal = validValues.length > 0 ? validValues.reduce((sum, v) => sum + v, 0) / validValues.length : 0;
 
-  // Plage normale personnelle (style Apple Watch Vitals) : relief circadien réel + bords haut/bas indépendants à facettes
+  // Plage normale personnelle sur toute la journée (00h -> 24h) : relief circadien lisse basé sur les 7 derniers jours
   const { bandPoints, bandMinVal, bandMaxVal } = (() => {
-    if (validValues.length === 0) {
-      return { bandPoints: [] as Array<{ idx: number; low: number; high: number }>, bandMinVal: detail.minVal, bandMaxVal: detail.maxVal };
-    }
     const getDayLogArr = (d: any): number[] | undefined => {
       if (!d) return undefined;
       if (metricId === 'hrv') return d.hrvLog;
@@ -1145,7 +1142,10 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
         });
       }
     });
-    const refPool = weekAll.length >= 4 ? weekAll : validValues;
+    const refPool = weekAll.length >= 2 ? weekAll : validValues;
+    if (refPool.length === 0) {
+      return { bandPoints: [] as Array<{ idx: number; low: number; high: number }>, bandMinVal: detail.minVal, bandMaxVal: detail.maxVal };
+    }
     const baseMean = refPool.reduce((s, v) => s + v, 0) / refPool.length;
     const variance = refPool.reduce((s, v) => s + (v - baseMean) * (v - baseMean), 0) / refPool.length;
     const rawStd = Math.sqrt(variance);
@@ -1204,10 +1204,8 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
       metricId === 'temp' ? 38.2 :
       metricId === 'stress' ? 92 : 22;
 
-    const endIdx =
-      modalDay === TODAY_INDEX && (!isSleepPage || curveMode === '24h')
-        ? Math.max(1, lastMeasuredIdx)
-        : dataset.length - 1;
+    // Toujours afficher la bande d'habitude sur toute la journée (00h -> 24h)
+    const endIdx = dataset.length - 1;
 
     const seed = metricId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) * 0.17;
     const totalSlots = Math.max(1, dataset.length - 1);
@@ -2257,33 +2255,22 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
                     );
                   })()}
 
-                  {/* Lignes segmentées reliant directement les points mesurés */}
+                  {/* Courbe unique propre reliant directement les points mesurés */}
                   {segments.map((seg, sIdx) => {
                     if (seg.length < 2) return null;
                     const polyD = seg
                       .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
                       .join(' ');
                     return (
-                      <g key={`seg-${sIdx}`}>
-                        <path
-                          d={polyD}
-                          fill="none"
-                          stroke={theme.primary}
-                          strokeWidth="4.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          opacity="0.22"
-                          filter={`url(#chartGlow-${detail.id})`}
-                        />
-                        <path
-                          d={polyD}
-                          fill="none"
-                          stroke={theme.primary}
-                          strokeWidth="2.0"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </g>
+                      <path
+                        key={`seg-${sIdx}`}
+                        d={polyD}
+                        fill="none"
+                        stroke={theme.primary}
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
                     );
                   })}
 
