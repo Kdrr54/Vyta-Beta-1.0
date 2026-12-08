@@ -25,9 +25,10 @@ export const RingImage: React.FC<RingImageProps> = ({
     ? '/assets/ring/ring-iso-transparent.png'
     : RING_IMAGE;
 
-  const shadowFilter = noShadow || size < 40 
-    ? 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6))' 
+  const shadowFilter = noShadow || size < 48
+    ? ''
     : 'drop-shadow(0 16px 24px rgba(0, 0, 0, 0.9))';
+  const combinedFilter = [shadowFilter, currentFinish.imgFilter].filter(Boolean).join(' ') || undefined;
 
   return (
     <div
@@ -49,7 +50,8 @@ export const RingImage: React.FC<RingImageProps> = ({
           width: '100%',
           height: '100%',
           objectFit: 'contain',
-          filter: `${shadowFilter} ${currentFinish.imgFilter}`,
+          filter: combinedFilter,
+          transform: 'translateZ(0)',
           transition: 'filter 320ms ease, transform 320ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       />

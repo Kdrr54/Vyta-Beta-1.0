@@ -190,8 +190,8 @@ export const HealthScreen: React.FC = () => {
               width: '100%',
               height: '100%',
               objectFit: 'contain',
-              filter:
-                'brightness(1.18) contrast(1.12) drop-shadow(0 2px 8px rgba(0,0,0,0.85))',
+              filter: 'brightness(1.18) contrast(1.12)',
+              transform: 'translateZ(0)',
               transition: 'transform 0.25s ease',
             }}
           />
