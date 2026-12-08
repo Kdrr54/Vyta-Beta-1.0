@@ -434,10 +434,10 @@ export const HealthScreen: React.FC = () => {
       </div>
 
       {/* =====================================================================
-          3. GENERAL STATE BANNER CARD (Apple Health HIG)
+          3. WIDE "GENERAL STATE" ADVANCED SENSING BANNER CARD
+             (Placé en haut à la place de la carte fréquence cardiaque)
           ===================================================================== */}
       <div
-        className="aurel-bento-card aurel-bento-mono"
         onClick={() => openModal('general_state')}
         role="button"
         tabIndex={0}
@@ -445,33 +445,47 @@ export const HealthScreen: React.FC = () => {
         style={{
           position: 'relative',
           width: '100%',
-          minHeight: '124px',
+          minHeight: '132px',
           padding: '16px 18px',
-          borderRadius: '20px',
+          borderRadius: '26px',
           overflow: 'hidden',
           cursor: 'pointer',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
+          background: isMono
+            ? '#050506'
+            : 'radial-gradient(ellipse at 35% 100%, rgba(217, 249, 112, 0.25) 0%, rgba(82, 102, 42, 0.18) 48%, rgba(0, 0, 0, 0.98) 80%), #000000',
+          borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+          borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+          borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+          borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.45)',
+          boxShadow: '0 14px 32px rgba(0, 0, 0, 0.55)',
         }}
       >
+        {/* Top-Left Sparkle + Titre "État général" + Sous-titre "+3 vs hier" */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', zIndex: 3 }}>
-          <span
-            style={{
-              fontSize: '13px',
-              fontWeight: 600,
-              color: 'rgba(235, 235, 245, 0.68)',
-              letterSpacing: '-0.01em',
-            }}
-          >
-            {language === "fr" ? "État général" : "General State"}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+            <Sparkles size={13} color="#FAF7F2" fill="#FAF7F2" />
+            <span
+              style={{
+                fontSize: '13px',
+                fontWeight: 600,
+                color: '#FAF7F2',
+                letterSpacing: '-0.2px',
+              }}
+            >
+              {language === "fr" ? "État général" : "General State"}
+            </span>
+          </div>
           {selectedDay > 0 && dayData.score > 0 && scoreDiffYesterday !== 0 && (
             <span
               style={{
-                fontSize: '11.5px',
-                fontWeight: 600,
-                color: scoreDiffYesterday >= 0 ? '#30D158' : '#FF453A',
+                fontSize: '11px',
+                fontWeight: 500,
+                color: isMono ? '#FAF7F2' : (scoreDiffYesterday >= 0 ? '#30D158' : '#FF453A'),
+                paddingLeft: '20px',
+                letterSpacing: '0.01em',
               }}
             >
               {scoreDiffYesterday >= 0 ? `+${scoreDiffYesterday}` : scoreDiffYesterday} {language === 'fr' ? 'vs hier' : 'vs yesterday'}
@@ -479,53 +493,56 @@ export const HealthScreen: React.FC = () => {
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', zIndex: 3, marginTop: '10px' }}>
+        {/* Bottom-Left: Score + Statut */}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', zIndex: 3, marginTop: '8px' }}>
           <span
-            className="aurel-metric-num"
             style={{
-              fontSize: '40px',
-              fontWeight: 600,
-              color: '#FFFFFF',
+              fontSize: '42px',
+              fontWeight: 300,
+              color: '#FAF7F2',
               lineHeight: 1,
+              letterSpacing: '-1.2px',
             }}
           >
             {dayData.score > 0 ? dayData.score : '--'}
           </span>
           <span
             style={{
-              fontSize: '13.5px',
-              fontWeight: 500,
-              color: 'rgba(235, 235, 245, 0.56)',
+              fontSize: '13px',
+              fontWeight: 400,
+              color: 'rgba(250, 247, 242, 0.78)',
             }}
           >
-            {isFirstLaunch || dayData.score === 0 ? (language === "fr" ? "En attente" : "Waiting") : (language === "fr" ? "Équilibré" : "Balanced")}
+            {isFirstLaunch || dayData.score === 0 ? (language === "fr" ? "En attente de données" : "Waiting for data") : (language === "fr" ? "Équilibré" : "Equilibrate")}
           </span>
         </div>
 
+        {/* Right Side: Clean 3D Isometric Smart Ring (High-Res Transparent, No Text) */}
         <div
           style={{
             position: 'absolute',
-            right: '-14px',
-            bottom: '-26px',
-            width: '190px',
-            height: '154px',
+            right: '-15px',
+            bottom: '-28px',
+            width: '205px',
+            height: '165px',
             pointerEvents: 'none',
             zIndex: 2,
           }}
         >
           <img
             src="/assets/ring/ring-iso-transparent.png"
-            alt="Aurel Ring One"
+            alt="Aurel Ring One Smart Ring Sensors"
             style={{
               width: '100%',
               height: '100%',
               objectFit: 'contain',
-              transform: 'scale(1.08)',
-              filter: `${currentFinish.imgFilter} contrast(1.05)`,
+              transform: 'scale(1.12)',
+              filter: `${currentFinish.imgFilter} contrast(1.08) drop-shadow(0 16px 32px rgba(0, 0, 0, 0.95))`,
             }}
           />
         </div>
 
+        {/* Top-Right Circular Frosted Glass Arrow Button (↗) */}
         <div
           onClick={(e) => {
             e.stopPropagation();
@@ -535,19 +552,22 @@ export const HealthScreen: React.FC = () => {
             position: 'absolute',
             top: '14px',
             right: '14px',
-            width: '30px',
-            height: '30px',
+            width: '36px',
+            height: '36px',
             borderRadius: '50%',
             background: 'rgba(255, 255, 255, 0.08)',
+            border: '1px solid rgba(255, 255, 255, 0.2)',
+            backdropFilter: 'blur(12px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 4,
             cursor: 'pointer',
+            transition: 'all 0.2s ease',
           }}
           title="Ouvrir la vue détaillée de l'état général"
         >
-          <ArrowUpRight size={15} color="rgba(255,255,255,0.75)" strokeWidth={2} />
+          <ArrowUpRight size={16} color="#FAF7F2" strokeWidth={1.8} />
         </div>
       </div>
 
@@ -594,28 +614,29 @@ export const HealthScreen: React.FC = () => {
       )}
 
       {/* =====================================================================
-          4. SECTION HEADER: "Résumé" / "Mon activité" (Left-aligned Apple Health)
+          4. SECTION HEADER: "Mon activité" (Centré)
           ===================================================================== */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '6px 2px 2px 2px',
-          marginTop: '4px',
+          justifyContent: 'center',
+          padding: '4px 0',
+          marginTop: '6px',
+          marginBottom: '2px',
         }}
       >
         <h2
           style={{
-            fontFamily: 'var(--font-display)',
-            fontSize: '20px',
-            fontWeight: 700,
-            color: '#FFFFFF',
+            fontSize: '17px',
+            fontWeight: 500,
+            color: '#FAF7F2',
             margin: 0,
-            letterSpacing: '-0.025em',
+            letterSpacing: '-0.25px',
+            textAlign: 'center',
           }}
         >
-          {language === 'fr' ? 'Mon activité' : 'Summary'}
+          {language === 'fr' ? 'Mon activité' : 'My activity'}
         </h2>
       </div>
 
@@ -634,10 +655,10 @@ export const HealthScreen: React.FC = () => {
         />
 
         {/* -----------------------------------------------------------------
-            CARD 2: "Pas effectués" — Apple Health HIG
+            CARD 2: "Pas effectués" (Calories & Activité) - VIBRANT ORANGE
             ----------------------------------------------------------------- */}
         <div
-          className="aurel-bento-card aurel-bento-mono"
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => {
             try { sessionStorage.setItem('vyta_pending_fit_subtab', 'steps'); } catch (_) {}
             window.dispatchEvent(new CustomEvent('vyta:open-fit-subtab', { detail: 'steps' }));
@@ -648,204 +669,346 @@ export const HealthScreen: React.FC = () => {
           title="Voir le suivi complet des pas de la journée"
           style={{
             position: 'relative',
-            minHeight: '148px',
-            padding: '15px 15px 14px 15px',
-            borderRadius: '20px',
+            minHeight: '160px',
+            padding: '16px 15px 14px 15px',
+            borderRadius: '26px',
+            overflow: 'hidden',
             cursor: 'pointer',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            background: isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(251, 146, 60, 0.36) 0%, rgba(234, 88, 12, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(251, 146, 60, 0.75)',
+            boxShadow: isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(251, 146, 60, 0.2)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'rgba(235, 235, 245, 0.68)', lineHeight: 1.25 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
               {selectedDay === TODAY_INDEX && weekOffset === 0
-                ? (language === 'fr' ? 'Pas' : 'Steps')
-                : (language === 'fr' ? `Pas · ${weekDays[selectedDay]?.short || ''}` : `Steps · ${weekDays[selectedDay]?.short || ''}`)}
+                ? (language === 'fr' ? <>Pas effectués<br />aujourd'hui</> : <>Steps Taken<br />Today</>)
+                : (language === 'fr' ? <>Pas effectués<br />{weekDays[selectedDay]?.long || ''}</> : <>Steps ·<br />{weekDays[selectedDay]?.long || ''}</>)}
             </span>
-            <Flame size={16} color="#FF9F0A" strokeWidth={2} />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', margin: '8px 0 6px 0' }}>
-            <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
-              {dayData.steps > 0 ? fmtNum(dayData.steps) : '--'}
-            </span>
-            <span style={{ fontSize: '11.5px', color: 'rgba(235, 235, 245, 0.5)', marginTop: '4px', fontWeight: 500 }}>
-              {dayData.steps > 0 ? `${dayData.activeKcal} kcal` : '0 kcal'}
-            </span>
-          </div>
-
-          <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px', overflow: 'hidden' }}>
             <div
               style={{
-                width: `${stepsProgress}%`,
-                height: '100%',
-                borderRadius: '99px',
-                background: '#FF9F0A',
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(251, 146, 60, 0.18)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(251, 146, 60, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(251, 146, 60, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
               }}
-            />
+            >
+              <Flame size={16} color={isMono ? "#FAF7F2" : "#FB923C"} fill={isMono ? "transparent" : "rgba(251, 146, 60, 0.25)"} strokeWidth={1.8} />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
+            <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+              {dayData.steps > 0 ? fmtNum(dayData.steps) : '--'}
+            </span>
+            <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.72)' : '#FDBA74', marginTop: '4px', fontWeight: 600 }}>
+              {dayData.steps > 0 ? `${dayData.activeKcal} ${language === 'fr' ? 'kcal brûlées' : 'kcal burned'}` : (language === 'fr' ? '0 kcal brûlée' : '0 kcal burned')}
+            </span>
+          </div>
+
+          <div style={{ position: 'relative', width: '100%', paddingTop: '8px', paddingBottom: '4px' }}>
+            <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.12)', borderRadius: '3px', position: 'relative' }}>
+              <div
+                style={{
+                  width: `${stepsProgress}%`,
+                  height: '100%',
+                  borderRadius: '3px',
+                  background: isMono ? '#FAF7F2' : 'linear-gradient(90deg, #F97316, #FBBF24)',
+                  boxShadow: isMono ? '0 0 8px rgba(255, 255, 255, 0.8)' : '0 0 10px rgba(251, 146, 60, 0.9)',
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${stepsProgress}%`,
+                  top: '-3px',
+                  transform: 'translateX(-50%) rotate(45deg)',
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '1.5px',
+                  background: isMono ? '#FFFFFF' : '#FFF7ED',
+                  boxShadow: isMono ? '0 0 8px #FFFFFF' : '0 0 10px #FB923C',
+                }}
+              />
+            </div>
           </div>
         </div>
 
         {/* -----------------------------------------------------------------
-            CARD 3: "VRC" (HRV) — Apple Health HIG
+            CARD 3: "Équilibre nerveux" (VRC / HRV — à la place de la SpO2)
             ----------------------------------------------------------------- */}
         <div
-          className="aurel-bento-card aurel-bento-mono"
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('hrv')}
           role="button"
           tabIndex={0}
-          title="Ouvrir le suivi détaillé 24h de la VRC"
+          title="Ouvrir le suivi détaillé 24h de l'équilibre neuronal & VRC"
           style={{
             position: 'relative',
-            minHeight: '148px',
-            padding: '15px 15px 14px 15px',
-            borderRadius: '20px',
+            minHeight: '160px',
+            padding: '16px 15px 14px 15px',
+            borderRadius: '26px',
+            overflow: 'hidden',
             cursor: 'pointer',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            background: isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 105%, rgba(217, 249, 112, 0.38) 0%, rgba(163, 204, 62, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.75)',
+            boxShadow: isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(217, 249, 112, 0.2)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'rgba(235, 235, 245, 0.68)', lineHeight: 1.25 }}>
-              {language === 'fr' ? 'VRC' : 'HRV'}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+              {language === 'fr' ? <>Équilibre nerveux<br />optimal</> : <>Optimal neural<br />balance</>}
             </span>
-            <Brain size={16} color="#64D2FF" strokeWidth={2} />
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(217, 249, 112, 0.16)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(217, 249, 112, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(217, 249, 112, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Brain size={16} color={isMono ? "#FAF7F2" : "#D9F970"} strokeWidth={1.8} />
+            </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', margin: '8px 0 6px 0' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-              <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline' }}>
+              <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                 {dayData.hrv && dayData.hrv > 0 ? dayData.hrv : '--'}
               </span>
               {dayData.hrv && dayData.hrv > 0 ? (
-                <span style={{ fontSize: '13px', fontWeight: 500, color: 'rgba(235, 235, 245, 0.5)' }}>ms</span>
+                <span style={{ fontSize: '15px', fontWeight: 400, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#D9F970', marginLeft: '3px' }}>ms</span>
               ) : null}
             </div>
-            <span style={{ fontSize: '11.5px', color: 'rgba(235, 235, 245, 0.5)', marginTop: '4px', fontWeight: 500 }}>
-              {dayData.hrv && dayData.hrv > 0 ? (language === 'fr' ? 'Équilibre normal' : 'Normal balance') : '--'}
+            <span style={{ fontSize: '10.5px', color: isMono ? '#FAF7F2' : '#D9F970', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
+              {dayData.hrv && dayData.hrv > 0 ? (
+                <span>{language === 'fr' ? 'VRC · Normal' : 'HRV · Normal'}</span>
+              ) : (
+                <span>--</span>
+              )}
             </span>
           </div>
 
-          <svg width="100%" height="18" viewBox="0 0 150 22" fill="none">
+          <svg width="100%" height="26" viewBox="0 0 150 26" fill="none" style={{ overflow: 'visible', marginTop: '2px' }}>
+            <path d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 3, 45 13 T 90 13 T 135 13 T 150 9"} stroke={isMono ? "rgba(250, 247, 242, 0.3)" : "rgba(217, 249, 112, 0.25)"} strokeWidth="1.2" fill="none" />
             <path
-              d={!dayData.hrv || dayData.hrv === 0 ? "M 0 11 L 150 11" : "M 0 11 Q 22 19, 45 11 T 90 11 T 135 11 T 150 14"}
-              stroke="rgba(100, 210, 255, 0.72)"
+              d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 23, 45 13 T 90 13 T 135 13 T 150 17"}
+              stroke={isMono ? '#FAF7F2' : '#D9F970'}
               strokeWidth="1.6"
-              strokeLinecap="round"
               fill="none"
+              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 7px rgba(217, 249, 112, 0.85))' }}
             />
           </svg>
         </div>
 
         {/* -----------------------------------------------------------------
-            CARD 4: "Température" — Apple Health HIG
+            CARD 4: "Température cutanée" - LUMINOUS GOLD / AMBER
             ----------------------------------------------------------------- */}
         <div
-          className="aurel-bento-card aurel-bento-mono"
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('temp')}
           role="button"
           tabIndex={0}
           title="Ouvrir le suivi détaillé 24h de la Température Cutanée"
           style={{
             position: 'relative',
-            minHeight: '148px',
-            padding: '15px 15px 14px 15px',
-            borderRadius: '20px',
+            minHeight: '160px',
+            padding: '16px 15px 14px 15px',
+            borderRadius: '26px',
+            overflow: 'hidden',
             cursor: 'pointer',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            background: isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(251, 191, 36, 0.36) 0%, rgba(217, 119, 6, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(251, 191, 36, 0.75)',
+            boxShadow: isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(251, 191, 36, 0.2)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'rgba(235, 235, 245, 0.68)', lineHeight: 1.25 }}>
-              {language === 'fr' ? 'Température' : 'Temperature'}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+              {language === 'fr' ? <>Température<br />cutanée</> : <>Skin<br />Temperature</>}
             </span>
-            <Thermometer size={16} color="#FFD60A" strokeWidth={2} />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', margin: '8px 0 6px 0' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
-              <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
-                {skinTempAbs}
-              </span>
-              {skinTempAbs !== '--' && <span style={{ fontSize: '14px', fontWeight: 500, color: 'rgba(235, 235, 245, 0.5)' }}>°C</span>}
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(251, 191, 36, 0.18)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(251, 191, 36, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(251, 191, 36, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Thermometer size={16} color={isMono ? "#FAF7F2" : "#FBBF24"} strokeWidth={1.8} />
             </div>
-            <span style={{ fontSize: '11.5px', color: 'rgba(235, 235, 245, 0.5)', marginTop: '4px', fontWeight: 500 }}>
-              {skinTempAbs !== '--' && dayData?.tempDelta !== undefined
-                ? `${dayData.tempDelta > 0 ? '+' : ''}${dayData.tempDelta.toFixed(1)}°C vs moy.`
-                : '--'}
-            </span>
           </div>
 
-          <svg width="100%" height="18" viewBox="0 0 140 20" fill="none">
-            <path
-              d={skinTempAbs === '--' ? "M 2 10 L 138 10" : "M 2 14 C 35 14, 52 8, 74 8 C 96 8, 115 13, 138 13"}
-              stroke="rgba(255, 214, 10, 0.72)"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              fill="none"
-            />
-          </svg>
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', margin: '2px 0' }}>
+            <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+              {skinTempAbs}
+            </span>
+            {skinTempAbs !== '--' && <span style={{ fontSize: '15px', fontWeight: 300, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#FBBF24', marginLeft: '1px' }}>°c</span>}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+            <svg width="100%" height="20" viewBox="0 0 140 22" style={{ overflow: 'visible' }}>
+              <path d={skinTempAbs === '--' ? "M 4 11 L 136 11" : "M 4 16 C 35 16, 55 4, 85 4 C 110 4, 125 10, 136 12"} fill="none" stroke={isMono ? "rgba(255, 255, 255, 0.25)" : "rgba(251, 191, 36, 0.25)"} strokeWidth="1" strokeDasharray="2 2.5" />
+              <path
+                d={skinTempAbs === '--' ? "M 4 11 L 136 11" : "M 4 18 C 35 18, 52 10, 74 10 C 96 10, 115 16, 136 16"}
+                fill="none"
+                stroke={isMono ? '#FAF7F2' : '#FBBF24'}
+                strokeWidth="1.8"
+                style={{ filter: isMono ? 'drop-shadow(0 0 5px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 6px rgba(251, 191, 36, 0.85))' }}
+              />
+              {skinTempAbs !== '--' && (
+                <>
+                  <circle cx="74" cy="10" r="4.5" fill="#18120E" stroke={isMono ? '#FAF7F2' : '#FBBF24'} strokeWidth="2" />
+                  <circle cx="74" cy="10" r="1.8" fill="#FFFFFF" />
+                </>
+              )}
+            </svg>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: isMono ? 'rgba(250, 247, 242, 0.58)' : '#FCD34D', fontWeight: 600 }}>
+              <span>{skinTempAbs !== '--' && dayData?.tempDelta !== undefined ? (language === 'fr' ? `Écart ${dayData.tempDelta > 0 ? '+' : ''}${dayData.tempDelta.toFixed(2)}°C vs 36,5°` : `Delta ${dayData.tempDelta > 0 ? '+' : ''}${dayData.tempDelta.toFixed(2)}°C vs 36.5°`) : (language === 'fr' ? 'Écart vs 36,5° --' : 'Delta vs 36.5° --')}</span>
+              <span>{skinTempAbs !== '--' ? (language === 'fr' ? 'Stable' : 'Stable') : '--'}</span>
+            </div>
+          </div>
         </div>
 
         {/* -----------------------------------------------------------------
-            CARD 5: "Stress" — Apple Health HIG
+            CARD 5: "Niveau de Stress & Émotion" (SDK QC 0x73) - EMERALD MINT
             ----------------------------------------------------------------- */}
         <div
-          className="aurel-bento-card aurel-bento-mono"
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('stress')}
           role="button"
           tabIndex={0}
-          title="Ouvrir le suivi détaillé du stress"
+          title="Ouvrir le suivi détaillé du stress et de l'équilibre émotionnel"
           style={{
             position: 'relative',
-            minHeight: '148px',
-            padding: '15px 15px 14px 15px',
-            borderRadius: '20px',
+            minHeight: '160px',
+            padding: '16px 15px 14px 15px',
+            borderRadius: '26px',
+            overflow: 'hidden',
             cursor: 'pointer',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            background: isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(52, 211, 153, 0.36) 0%, rgba(16, 185, 129, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(52, 211, 153, 0.75)',
+            boxShadow: isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.2)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'rgba(235, 235, 245, 0.68)', lineHeight: 1.25 }}>
-              {language === 'fr' ? 'Stress' : 'Stress'}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+              {language === 'fr' ? <>Niveau de<br />stress</> : <>Nervous<br />Stress</>}
             </span>
-            <Activity size={16} color="#30D158" strokeWidth={2} />
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(52, 211, 153, 0.18)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(52, 211, 153, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(52, 211, 153, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Activity size={16} color={isMono ? "#FAF7F2" : "#34D399"} strokeWidth={1.8} />
+            </div>
           </div>
 
           {(() => {
             const hasStress = dayData.stress !== undefined && dayData.stress > 0;
             const sVal = hasStress ? dayData.stress : '--';
             const sLevel = hasStress
-              ? `${dayData.stressLevel || 'Normal'}${dayData.stressAvg ? ` · moy. ${dayData.stressAvg}` : ''}`
+              ? `${dayData.stressLevel || (language === 'fr' ? 'Normal' : 'Normal')}${
+                  dayData.stressAvg ? ` · Moy. ${dayData.stressAvg}` : ''
+                }`
               : '--';
 
             return (
               <>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', margin: '8px 0 6px 0' }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                    <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '2px 0' }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
+                    <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                       {sVal}
                     </span>
-                    {hasStress ? <span style={{ fontSize: '12px', color: 'rgba(235, 235, 245, 0.45)', fontWeight: 500 }}>/100</span> : null}
+                    {hasStress ? <span style={{ fontSize: '11px', color: isMono ? 'rgba(250, 247, 242, 0.55)' : '#34D399', fontWeight: 600 }}>/100</span> : null}
                   </div>
-                  <span style={{ fontSize: '11.5px', color: 'rgba(235, 235, 245, 0.5)', marginTop: '4px', fontWeight: 500 }}>
+                  <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.65)' : '#6EE7B7', marginTop: '2px', fontWeight: 600 }}>
                     {sLevel}
                   </span>
                 </div>
 
-                <svg width="100%" height="18" viewBox="0 0 140 20" fill="none">
+                <svg width="100%" height="22" viewBox="0 0 140 22" fill="none" style={{ overflow: 'visible' }}>
+                  <path d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 4, 40 11 T 80 11 T 120 11 T 140 11"} stroke={isMono ? "rgba(250, 247, 242, 0.25)" : "rgba(52, 211, 153, 0.25)"} strokeWidth="1.2" fill="none" />
                   <path
-                    d={!hasStress ? "M 0 10 L 140 10" : "M 0 10 Q 20 16, 40 10 T 80 10 T 120 10 T 140 7"}
-                    stroke="rgba(48, 209, 88, 0.72)"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
+                    d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 18, 40 11 T 80 11 T 120 11 T 140 7"}
+                    stroke={isMono ? '#FAF7F2' : '#34D399'}
+                    strokeWidth="1.8"
                     fill="none"
+                    style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(52, 211, 153, 0.85))' }}
                   />
                 </svg>
               </>
@@ -854,52 +1017,83 @@ export const HealthScreen: React.FC = () => {
         </div>
 
         {/* -----------------------------------------------------------------
-            CARD 6: "Fréquence cardiaque" (BPM) — Apple Health HIG
+            CARD 6: "Fréquence Cardiaque" (BPM) - CRIMSON / ROSE
             ----------------------------------------------------------------- */}
         <div
-          className="aurel-bento-card aurel-bento-mono"
+          className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
           onClick={() => openMetricDetail('bpm')}
           role="button"
           tabIndex={0}
           title="Ouvrir le suivi détaillé 24h de la fréquence cardiaque"
           style={{
             position: 'relative',
-            minHeight: '148px',
-            padding: '15px 15px 14px 15px',
-            borderRadius: '20px',
+            minHeight: '160px',
+            padding: '16px 15px 14px 15px',
+            borderRadius: '26px',
+            overflow: 'hidden',
             cursor: 'pointer',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            background: isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(255, 69, 58, 0.36) 0%, rgba(220, 38, 38, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+            backdropFilter: 'blur(26px)',
+            WebkitBackdropFilter: 'blur(26px)',
+            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(255, 69, 58, 0.75)',
+            boxShadow: isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.2)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'rgba(235, 235, 245, 0.68)', lineHeight: 1.25 }}>
-              {language === 'fr' ? 'Fréquence' : 'Heart Rate'}
-            </span>
-            <Heart size={16} color="#FF453A" fill="#FF453A" strokeWidth={1.8} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+              <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+                {language === 'fr' ? <>Fréquence<br />cardiaque</> : <>Heart<br />Rate</>}
+              </span>
+            </div>
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 69, 58, 0.18)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(255, 69, 58, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(255, 69, 58, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Heart size={16} color={isMono ? "#FAF7F2" : "#FF453A"} fill={isLiveHrActive ? "#FF453A" : (isMono ? "transparent" : "rgba(255, 69, 58, 0.25)")} strokeWidth={1.8} />
+            </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', margin: '8px 0 6px 0' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-              <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '2px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
+              <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                 {bpmValue > 0 ? bpmValue : '--'}
               </span>
-              {bpmValue > 0 ? <span style={{ fontSize: '12.5px', color: 'rgba(235, 235, 245, 0.5)', fontWeight: 500 }}>bpm</span> : null}
+              {bpmValue > 0 ? <span style={{ fontSize: '11px', color: isMono ? 'rgba(250, 247, 242, 0.55)' : '#FF453A', fontWeight: 600 }}>bpm</span> : null}
             </div>
-            <span style={{ fontSize: '11.5px', color: 'rgba(235, 235, 245, 0.5)', marginTop: '4px', fontWeight: 500 }}>
-              {bpmValue > 0 ? (dayData.restingBpm ? (language === 'fr' ? `Repos · ${dayData.restingBpm} bpm` : `Resting · ${dayData.restingBpm}`) : (language === 'fr' ? 'Pouls actif' : 'Active')) : '--'}
+            <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.65)' : '#FFA29A', marginTop: '2px', fontWeight: 600 }}>
+              {bpmValue > 0 ? (dayData.restingBpm ? (language === 'fr' ? `Repos · ${dayData.restingBpm} bpm` : `Resting · ${dayData.restingBpm} bpm`) : (language === 'fr' ? 'Pouls actif' : 'Active pulse')) : '--'}
             </span>
           </div>
 
-          <svg width="100%" height="18" viewBox="0 0 140 22" fill="none">
+          <svg width="100%" height="22" viewBox="0 0 140 22" fill="none" style={{ overflow: 'visible' }}>
             <path
-              d={bpmValue === 0 ? "M 0 11 L 140 11" : "M 0 11 L 35 11 L 42 15 L 48 4 L 55 19 L 62 8 L 68 11 L 140 11"}
-              stroke="rgba(255, 69, 58, 0.78)"
-              strokeWidth="1.6"
+              d={bpmValue === 0 ? "M 0 11 L 140 11" : "M 0 11 L 35 11 L 42 16 L 48 3 L 55 20 L 62 7 L 68 11 L 140 11"}
+              stroke={isMono ? '#FAF7F2' : '#FF453A'}
+              strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
               fill="none"
+              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(255, 69, 58, 0.85))' }}
             />
           </svg>
         </div>
@@ -946,7 +1140,7 @@ export const HealthScreen: React.FC = () => {
 
         return (
           <div
-            className="aurel-bento-card aurel-bento-mono"
+            className={`aurel-bento-card ${isMono ? 'aurel-bento-mono' : ''}`}
             onClick={() => setTab('sleep')}
             role="button"
             tabIndex={0}
@@ -955,13 +1149,26 @@ export const HealthScreen: React.FC = () => {
               position: 'relative',
               width: '100%',
               padding: '16px 18px',
-              borderRadius: '20px',
+              borderRadius: '26px',
               overflow: 'hidden',
               cursor: 'pointer',
+              background: isMono
+                ? '#050506'
+                : 'radial-gradient(ellipse at 50% 115%, rgba(129, 140, 248, 0.28) 0%, rgba(99, 102, 241, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)',
+              backdropFilter: 'blur(26px)',
+              WebkitBackdropFilter: 'blur(26px)',
+              borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+              borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+              borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+              borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(129, 140, 248, 0.65)',
+              boxShadow: isMono
+                ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+                : '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(129, 140, 248, 0.16)',
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
               userSelect: 'none',
+              transition: 'transform 0.18s ease, box-shadow 0.18s ease',
             }}
           >
             {/* Top row: Title + Moon Chip + Details Pill */}

@@ -81,12 +81,26 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
         position: 'relative',
         width: '100%',
         padding: '16px 18px',
-        borderRadius: '20px',
+        borderRadius: '26px',
         overflow: 'hidden',
-        background: '#141416',
-        border: hasAnomaly
-          ? '1px solid rgba(255, 69, 58, 0.45)'
-          : '1px solid rgba(255, 255, 255, 0.08)',
+        background: hasAnomaly
+          ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 69, 58, 0.28) 0%, rgba(255, 45, 85, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)'
+          : (isMono
+            ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+            : 'radial-gradient(ellipse at 50% 115%, rgba(52, 211, 153, 0.25) 0%, rgba(16, 185, 129, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)'),
+        backdropFilter: 'blur(26px)',
+        WebkitBackdropFilter: 'blur(26px)',
+        borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+        borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+        borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+        borderBottom: hasAnomaly
+          ? '1.5px solid rgba(255, 69, 58, 0.65)'
+          : (isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(52, 211, 153, 0.65)'),
+        boxShadow: hasAnomaly
+          ? '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.14)'
+          : (isMono
+            ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+            : '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.14)'),
         userSelect: 'none',
       }}
     >
@@ -273,70 +287,103 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
   return (
     <>
       <div
-        className="aurel-bento-card aurel-bento-mono"
+        className={`aurel-bento-card ${!hasAnomaly && isMono ? 'aurel-bento-mono' : ''}`}
         onClick={() => setShowDetail(true)}
         role="button"
         tabIndex={0}
         title={isEn ? 'Open Immunity Radar details' : "Ouvrir le détail du Radar d'Immunité"}
         style={{
           position: 'relative',
-          minHeight: '148px',
-          padding: '15px 15px 14px 15px',
-          borderRadius: '20px',
+          minHeight: '160px',
+          padding: '16px 15px 14px 15px',
+          borderRadius: '26px',
+          overflow: 'hidden',
           cursor: 'pointer',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          borderColor: hasAnomaly ? 'rgba(255, 69, 58, 0.42)' : undefined,
+          background: hasAnomaly
+            ? 'radial-gradient(ellipse at 50% 105%, rgba(255, 69, 58, 0.34) 0%, rgba(255, 45, 85, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'
+            : (isMono
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 105%, rgba(52, 211, 153, 0.34) 0%, rgba(16, 185, 129, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'),
+          backdropFilter: 'blur(26px)',
+          WebkitBackdropFilter: 'blur(26px)',
+          borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+          borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+          borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+          borderBottom: hasAnomaly
+            ? '1.5px solid rgba(255, 69, 58, 0.75)'
+            : (isMono ? '1px solid rgba(255, 255, 255, 0.1)' : '1.5px solid rgba(52, 211, 153, 0.72)'),
+          boxShadow: hasAnomaly
+            ? '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.2)'
+            : (isMono
+              ? '0 14px 30px rgba(0, 0, 0, 0.55)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.18)'),
           userSelect: 'none',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'rgba(235, 235, 245, 0.68)', lineHeight: 1.25 }}>
-            {isEn ? 'Immunity' : 'Immunité'}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+            {isEn ? <>Immunity<br />Radar</> : <>Radar<br />d’Immunité</>}
           </span>
-          {hasAnomaly ? (
-            <div
-              className="immunity-dot"
-              style={{
-                backgroundColor: '#FF453A',
-                width: '9px',
-                height: '9px',
-                marginTop: '3px',
-              }}
-            />
-          ) : (
-            <ShieldCheck size={16} color="#30D158" strokeWidth={2} />
-          )}
+          <div
+            className="aurel-icon-orb"
+            style={{
+              background: hasAnomaly
+                ? 'rgba(255, 69, 58, 0.18)'
+                : (isMono ? 'rgba(255, 255, 255, 0.07)' : 'rgba(52, 211, 153, 0.16)'),
+              border: hasAnomaly
+                ? '1px solid rgba(255, 69, 58, 0.45)'
+                : (isMono ? '1px solid rgba(255, 255, 255, 0.14)' : '1px solid rgba(52, 211, 153, 0.4)'),
+            }}
+          >
+            {hasAnomaly ? (
+              <div
+                className="immunity-dot"
+                style={{
+                  backgroundColor: '#FF453A',
+                  boxShadow: '0 0 10px rgba(255, 69, 58, 0.9)',
+                }}
+              />
+            ) : (
+              <ShieldCheck size={16} color={accentColor} strokeWidth={1.8} />
+            )}
+          </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', margin: '8px 0 6px 0' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
           <span
             className="aurel-metric-num"
             style={{
-              fontSize: compactStatusLabel.length > 5 ? '24px' : '30px',
-              fontWeight: 600,
-              color: hasAnomaly ? '#FF453A' : '#FFFFFF',
+              fontSize: compactStatusLabel.length > 5 ? '26px' : '30px',
+              fontWeight: 300,
+              color: hasAnomaly ? '#FF6961' : '#FAF7F2',
               lineHeight: 1.05,
             }}
           >
             {compactStatusLabel}
           </span>
-          <span style={{ fontSize: '11.5px', color: 'rgba(235, 235, 245, 0.5)', marginTop: '4px', fontWeight: 500 }}>
+          <span style={{ fontSize: '10.5px', color: accentColor, marginTop: '4px', fontWeight: 600, textAlign: 'center' }}>
             {compactSubLabel}
           </span>
         </div>
 
-        <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px', overflow: 'hidden' }}>
-          <div
-            style={{
-              width: `${progressPct}%`,
-              height: '100%',
-              borderRadius: '99px',
-              background: hasAnomaly ? '#FF453A' : '#30D158',
-              transition: 'width 0.4s ease',
-            }}
-          />
+        <div style={{ position: 'relative', width: '100%', paddingTop: '8px', paddingBottom: '4px' }}>
+          <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.12)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${progressPct}%`,
+                height: '100%',
+                borderRadius: '3px',
+                background: hasAnomaly ? '#FF453A' : (isMono ? '#FAF7F2' : '#34D399'),
+                boxShadow: hasAnomaly
+                  ? '0 0 10px rgba(255, 69, 58, 0.9)'
+                  : (isMono ? '0 0 8px rgba(255, 255, 255, 0.7)' : '0 0 10px rgba(52, 211, 153, 0.85)'),
+                transition: 'width 0.4s ease',
+              }}
+            />
+          </div>
         </div>
       </div>
 
