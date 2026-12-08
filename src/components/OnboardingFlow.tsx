@@ -10,6 +10,10 @@ import {
   lookupAccountMembership,
   setAccountEmail,
 } from '../lib/warrantyService';
+import {
+  isShopifyNativeAuthSupported,
+  loginWithShopifyOtp,
+} from '../lib/shopifyAuthService';
 import { requestBrowserNotificationPermission } from '../lib/apnsService';
 import { setHealthKitAuthorization, syncWithHealthKit } from '../lib/appleHealthKit';
 import { computeRecommendedDailyTargets, saveDailyTargets } from '../lib/calAiService';
@@ -192,7 +196,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     };
   }, [step]);
 
-  // Step 1 handler: lookup email -> Founder badge + Aurelius + Aurel Care
+  // Step 1 handler: live Shopify OTP (6-digit email) on iOS -> Founder badge + Aurelius + Aurel Care
   const handleEmailLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -206,6 +210,39 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     setIsCheckingEmail(true);
     try {
       setAccountEmail(cleaned);
+
+      if (isShopifyNativeAuthSupported()) {
+        const res = await loginWithShopifyOtp(cleaned);
+        if (res.cancelled) {
+          setIsCheckingEmail(false);
+          return;
+        }
+        if (res.ok && res.membership) {
+          if (res.firstName) {
+            updateProfile({ firstName: res.firstName });
+          } else if (!profile.firstName) {
+            const rawFirst = (res.email || cleaned).split('@')[0].split(/[._-]/)[0] || 'Membre';
+            updateProfile({ firstName: rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1) });
+          }
+          if (res.email) {
+            setEmail(res.email);
+            setAccountEmail(res.email);
+          }
+          setMembership(res.membership);
+          updateRing({
+            aurelCareActive: res.membership.aurelCareActive,
+            aurelCareExpires: res.membership.aurelCareExpiresAt || '',
+          });
+          setIsCheckingEmail(false);
+          return;
+        }
+        if (res.error) {
+          setAuthError(res.error);
+          setIsCheckingEmail(false);
+          return;
+        }
+      }
+
       if (!profile.firstName) {
         const rawFirst = cleaned.split('@')[0].split(/[._-]/)[0] || 'Membre';
         updateProfile({
@@ -359,7 +396,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
 
   const founderLabel = membership?.founderNumber
     ? `N° ${String(membership.founderNumber).padStart(3, '0')} / ${membership.founderTotal}`
-    : 'N° — / 200';
+    : membership?.ringOwner
+      ? 'Édition Fondateur'
+      : 'N° — / 200';
 
   return (
     <div
@@ -741,7 +780,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                         </>
                       ) : (
                         <>
-                          <span>Récupérer mes avantages</span>
+                          <span>{isShopifyNativeAuthSupported() ? 'Recevoir mon code à 6 chiffres' : 'Récupérer mes avantages'}</span>
                           <ArrowRight size={16} />
                         </>
                       )}

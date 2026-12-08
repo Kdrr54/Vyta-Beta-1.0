@@ -4,6 +4,7 @@ import WebKit
 import CoreLocation
 import CoreBluetooth
 import UserNotifications
+import AuthenticationServices
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -98,7 +99,7 @@ class WorkoutLiveActivityManager {
 }
 #endif
 
-class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManagerDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate, CBCentralManagerDelegate, CBPeripheralDelegate {
+class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManagerDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate, CBCentralManagerDelegate, CBPeripheralDelegate, ASWebAuthenticationPresentationContextProviding {
     private weak var defaultUIDelegate: WKUIDelegate?
     private let locationManager = CLLocationManager()
     private var isWorkoutActive = false
@@ -111,6 +112,9 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
     private var radarPeripheral: CBPeripheral?
     private var radarTimer: DispatchSourceTimer?
     private var isBleRadarActive = false
+
+    // Native Shopify Customer Account OAuth (ASWebAuthenticationSession)
+    private var activeAuthSession: ASWebAuthenticationSession?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -160,6 +164,8 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
         self.webView?.configuration.userContentController.add(self, name: "vytaBleRadar")
         self.webView?.configuration.userContentController.removeScriptMessageHandler(forName: "vytaWidgetSync")
         self.webView?.configuration.userContentController.add(self, name: "vytaWidgetSync")
+        self.webView?.configuration.userContentController.removeScriptMessageHandler(forName: "aurelAuth")
+        self.webView?.configuration.userContentController.add(self, name: "aurelAuth")
         UNUserNotificationCenter.current().delegate = self
     }
 
@@ -177,6 +183,21 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
 
     // MARK: - WKScriptMessageHandler
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "aurelAuth" {
+            guard let dict = message.body as? [String: Any], let action = dict["action"] as? String else { return }
+            if action == "start", let urlStr = dict["url"] as? String, let authUrl = URL(string: urlStr) {
+                let callbackScheme = (dict["callbackScheme"] as? String) ?? "shop.110655504714.app"
+                let ephemeral = (dict["ephemeral"] as? Bool) ?? false
+                self.startWebAuthSession(url: authUrl, callbackScheme: callbackScheme, ephemeral: ephemeral)
+            } else if action == "cancel" {
+                DispatchQueue.main.async {
+                    self.activeAuthSession?.cancel()
+                    self.activeAuthSession = nil
+                }
+            }
+            return
+        }
+
         if message.name == "vytaWidgetSync" {
             guard
                 let dict = message.body as? [String: Any],
@@ -593,6 +614,42 @@ class MainViewController: CAPBridgeViewController, WKUIDelegate, CLLocationManag
             deviceId: peripheral.identifier.uuidString,
             name: peripheral.name ?? "Aurel Ring One"
         )
+    }
+
+    // MARK: - ASWebAuthenticationSession (Shopify Customer Account OTP)
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        return self.view.window ?? ASPresentationAnchor()
+    }
+
+    private func startWebAuthSession(url: URL, callbackScheme: String, ephemeral: Bool) {
+        DispatchQueue.main.async {
+            self.activeAuthSession?.cancel()
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callbackURL, error in
+                DispatchQueue.main.async {
+                    self?.activeAuthSession = nil
+                    var payload: [String: Any] = [:]
+                    if let cb = callbackURL {
+                        payload["url"] = cb.absoluteString
+                    } else if let err = error as NSError? {
+                        let isCancelled = err.domain == ASWebAuthenticationSessionErrorDomain && err.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
+                        payload["error"] = isCancelled ? "cancelled" : err.localizedDescription
+                    } else {
+                        payload["error"] = "unknown"
+                    }
+                    if let data = try? JSONSerialization.data(withJSONObject: payload),
+                       let json = String(data: data, encoding: .utf8) {
+                        self?.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('aurelAuthCallback', { detail: \(json) }));", completionHandler: nil)
+                    }
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = ephemeral
+            self.activeAuthSession = session
+            if !session.start() {
+                self.activeAuthSession = nil
+                self.webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('aurelAuthCallback', { detail: { error: 'failed_to_start' } }));", completionHandler: nil)
+            }
+        }
     }
 
     // MARK: - WKUIDelegate: Suppress "localhost" web prompt and auto-grant to Vyta

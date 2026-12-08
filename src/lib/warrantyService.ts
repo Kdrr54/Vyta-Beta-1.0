@@ -10,6 +10,7 @@ export interface AccountMembershipStatus {
   email: string | null;
   founderNumber: number | null;
   founderTotal: number;
+  ringOwner?: boolean;
   aureliusActive: boolean;
   aureliusPlan: 'trial_3m' | 'aurelius_monthly' | 'pack_aurelius_care' | 'none';
   aurelCareActive: boolean;
@@ -87,6 +88,7 @@ export async function lookupAccountMembership(emailInput?: string | null): Promi
     email,
     founderNumber: null,
     founderTotal: 200,
+    ringOwner: false,
     aureliusActive: false,
     aureliusPlan: 'none',
     aurelCareActive: false,
@@ -94,6 +96,11 @@ export async function lookupAccountMembership(emailInput?: string | null): Promi
     source: 'none',
   };
   if (!email) return empty;
+
+  const cached = getCachedMembership();
+  if (cached && cached.source === 'remote' && cached.email === email) {
+    return cached;
+  }
 
   const remoteEndpoint =
     (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AUREL_WARRANTY_API) ||
