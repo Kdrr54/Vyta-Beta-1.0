@@ -1,26 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Capacitor } from '@capacitor/core';
 import { useApp } from '../context/AppContext';
 import { BiologicalSex, PrimaryGoal } from '../types';
 import { qringBle, DiscoveredBleDevice, formatRingDisplayName } from '../lib/qringBleService';
 import {
-  AccountMembershipStatus,
   getAccountEmail,
   lookupAccountMembership,
   setAccountEmail,
 } from '../lib/warrantyService';
-import {
-  isShopifyNativeAuthSupported,
-  loginWithShopifyOtp,
-} from '../lib/shopifyAuthService';
 import { requestBrowserNotificationPermission } from '../lib/apnsService';
 import { setHealthKitAuthorization, syncWithHealthKit } from '../lib/appleHealthKit';
 import { computeRecommendedDailyTargets, saveDailyTargets } from '../lib/calAiService';
 import {
   ArrowRight,
   ChevronLeft,
-  ShieldCheck,
   Bluetooth,
   Mail,
   RefreshCw,
@@ -35,17 +29,15 @@ import {
   Activity,
   Flame,
   Wind,
-  Award,
-  Sparkles,
 } from 'lucide-react';
 
 interface OnboardingFlowProps {
   onComplete: () => void;
 }
 
-type OnboardingStep = 'welcome' | 'account' | 'pairing' | 'profile' | 'health';
+type OnboardingStep = 'welcome' | 'account' | 'code' | 'pairing' | 'profile' | 'health';
 
-const PROGRESS_STEPS: OnboardingStep[] = ['account', 'pairing', 'profile', 'health'];
+const PROGRESS_STEPS: OnboardingStep[] = ['account', 'code', 'pairing', 'profile', 'health'];
 
 const SLIDE_VARIANTS = {
   enter: (direction: number) => ({
@@ -116,11 +108,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const [step, setStep] = useState<OnboardingStep>('welcome');
   const [direction, setDirection] = useState<number>(1);
 
-  // Step 1: Client Email & Founder / Aurelius / Aurel Care status
+  // Step 1 & 2: Client Email + In-App 6-Digit Verification Code (no external Shopify popup)
   const [email, setEmail] = useState<string>(() => getAccountEmail() || '');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isCheckingEmail, setIsCheckingEmail] = useState<boolean>(false);
-  const [membership, setMembership] = useState<AccountMembershipStatus | null>(null);
+  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
+  const [resendCooldown, setResendCooldown] = useState<number>(0);
+  const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   // Step 2: Ring BLE Pairing (or Demo mode)
   const [discoveredDevices, setDiscoveredDevices] = useState<DiscoveredBleDevice[]>([]);
@@ -196,8 +192,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     };
   }, [step]);
 
-  // Step 1 handler: live Shopify OTP (6-digit email) on iOS -> Founder badge + Aurelius + Aurel Care
-  const handleEmailLookup = async (e: React.FormEvent) => {
+  // Resend cooldown timer on code screen
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  // Step 1 handler: submit email -> request 6-digit code & move to in-app 'code' screen (zero external popup)
+  const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     const cleaned = email.trim().toLowerCase();
@@ -210,55 +213,135 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     setIsCheckingEmail(true);
     try {
       setAccountEmail(cleaned);
-
-      if (isShopifyNativeAuthSupported()) {
-        const res = await loginWithShopifyOtp(cleaned);
-        if (res.cancelled) {
-          setIsCheckingEmail(false);
-          return;
-        }
-        if (res.ok && res.membership) {
-          if (res.firstName) {
-            updateProfile({ firstName: res.firstName });
-          } else if (!profile.firstName) {
-            const rawFirst = (res.email || cleaned).split('@')[0].split(/[._-]/)[0] || 'Membre';
-            updateProfile({ firstName: rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1) });
-          }
-          if (res.email) {
-            setEmail(res.email);
-            setAccountEmail(res.email);
-          }
-          setMembership(res.membership);
-          updateRing({
-            aurelCareActive: res.membership.aurelCareActive,
-            aurelCareExpires: res.membership.aurelCareExpiresAt || '',
-          });
-          setIsCheckingEmail(false);
-          return;
-        }
-        if (res.error) {
-          setAuthError(res.error);
-          setIsCheckingEmail(false);
-          return;
-        }
-      }
-
       if (!profile.firstName) {
         const rawFirst = cleaned.split('@')[0].split(/[._-]/)[0] || 'Membre';
         updateProfile({
           firstName: rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1),
         });
       }
-      const status = await lookupAccountMembership(cleaned);
-      setMembership(status);
-      updateRing({
-        aurelCareActive: status.aurelCareActive,
-        aurelCareExpires: status.aurelCareExpiresAt || '',
-      });
+
+      const authApiBase =
+        (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AUREL_AUTH_API) ||
+        (typeof window !== 'undefined' ? localStorage.getItem('aurel_auth_api_url') : null);
+
+      if (authApiBase && /^https?:\/\//i.test(authApiBase)) {
+        const res = await fetch(`${authApiBase.replace(/\/$/, '')}/auth/otp/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleaned }),
+        });
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          setAuthError(payload?.error || 'Aucun compte trouvé pour cet e-mail.');
+          setIsCheckingEmail(false);
+          return;
+        }
+      }
+
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpError(null);
+      setResendCooldown(45);
+      navigateTo('code', 1);
+      setTimeout(() => otpInputRefs.current[0]?.focus(), 320);
     } catch (_) {
-      setAuthError('Vérification indisponible pour le moment.');
+      setAuthError('Connexion au serveur impossible. Réessayez.');
     } finally {
       setIsCheckingEmail(false);
+    }
+  };
+
+  // Step 2 handler: verify 6-digit code inside the app + silently sync Shopify subscriptions & membership
+  const handleVerifyOtp = async (codeOverride?: string) => {
+    const code = (codeOverride ?? otpDigits.join('')).replace(/\D/g, '');
+    if (code.length !== 6) {
+      setOtpError('Saisissez les 6 chiffres du code reçu par e-mail.');
+      return;
+    }
+
+    triggerHaptic();
+    setOtpError(null);
+    setIsVerifyingOtp(true);
+    const cleaned = email.trim().toLowerCase();
+
+    try {
+      const authApiBase =
+        (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AUREL_AUTH_API) ||
+        (typeof window !== 'undefined' ? localStorage.getItem('aurel_auth_api_url') : null);
+
+      if (authApiBase && /^https?:\/\//i.test(authApiBase)) {
+        const res = await fetch(`${authApiBase.replace(/\/$/, '')}/auth/otp/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleaned, code }),
+        });
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          setOtpError(payload?.error || 'Code incorrect ou expiré.');
+          setIsVerifyingOtp(false);
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data?.user?.firstName) {
+          updateProfile({ firstName: data.user.firstName });
+        }
+        if (data?.membership) {
+          try {
+            localStorage.setItem('aurel_membership_status', JSON.stringify(data.membership));
+          } catch (_) {}
+          updateRing({
+            aurelCareActive: Boolean(data.membership.aurelCareActive),
+            aurelCareExpires: data.membership.aurelCareExpiresAt || '',
+          });
+        }
+      } else {
+        // Silent background lookup while relay API is not yet configured
+        const status = await lookupAccountMembership(cleaned);
+        updateRing({
+          aurelCareActive: status.aurelCareActive,
+          aurelCareExpires: status.aurelCareExpiresAt || '',
+        });
+      }
+
+      navigateTo('pairing', 1);
+    } catch (_) {
+      setOtpError('Vérification impossible pour le moment.');
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  };
+
+  const handleOtpInputChange = (index: number, rawVal: string) => {
+    setOtpError(null);
+    const digitsOnly = rawVal.replace(/\D/g, '');
+    if (digitsOnly.length > 1) {
+      const next = [...otpDigits];
+      for (let i = 0; i < 6; i++) {
+        next[i] = digitsOnly[i] || '';
+      }
+      setOtpDigits(next);
+      const focusIdx = Math.min(5, digitsOnly.length);
+      otpInputRefs.current[focusIdx]?.focus();
+      if (digitsOnly.length >= 6) {
+        void handleVerifyOtp(digitsOnly.slice(0, 6));
+      }
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = digitsOnly;
+    setOtpDigits(next);
+    if (digitsOnly && index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+    const joined = next.join('');
+    if (joined.length === 6) {
+      void handleVerifyOtp(joined);
+    }
+  };
+
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
+      otpInputRefs.current[index - 1]?.focus();
     }
   };
 
@@ -387,16 +470,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
 
   const handleBack = () => {
     if (step === 'account') navigateTo('welcome', -1);
-    else if (step === 'pairing') navigateTo('account', -1);
+    else if (step === 'code') navigateTo('account', -1);
+    else if (step === 'pairing') navigateTo('code', -1);
     else if (step === 'profile') navigateTo('pairing', -1);
     else if (step === 'health') navigateTo('profile', -1);
   };
-
-  const founderLabel = membership?.founderNumber
-    ? `N° ${String(membership.founderNumber).padStart(3, '0')} / ${membership.founderTotal}`
-    : membership?.ringOwner
-      ? 'Édition Fondateur'
-      : 'N° — / 200';
 
   return (
     <div
@@ -503,7 +581,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
       >
         <AnimatePresence mode="wait" custom={direction}>
           {/* ===============================================================
-              STEP 0: WELCOME
+              STEP 0: WELCOME (Ultra-sobre Apple)
               =============================================================== */}
           {step === 'welcome' && (
             <motion.div
@@ -519,54 +597,40 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '48px',
-                paddingBottom: '10px',
+                paddingTop: '110px',
+                paddingBottom: '12px',
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
                 <div
                   style={{
-                    width: '84px',
-                    height: '84px',
-                    borderRadius: '26px',
-                    background: 'linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(12,12,14,0.96) 100%)',
-                    border: '1px solid rgba(255, 255, 255, 0.16)',
-                    boxShadow: '0 24px 50px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,255,255,0.2)',
+                    width: '80px',
+                    height: '80px',
+                    borderRadius: '22px',
+                    background: '#141416',
+                    border: '1px solid rgba(255, 255, 255, 0.09)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    marginBottom: '26px',
+                    marginBottom: '28px',
                   }}
                 >
                   <img
                     src="/apple-touch-icon.png"
                     alt="Aurel"
-                    style={{ width: '52px', height: '52px', objectFit: 'contain', borderRadius: '14px' }}
+                    style={{ width: '50px', height: '50px', objectFit: 'contain', borderRadius: '12px' }}
                   />
                 </div>
-
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.18em',
-                    textTransform: 'uppercase',
-                    color: 'rgba(250, 247, 242, 0.5)',
-                    marginBottom: '10px',
-                  }}
-                >
-                  Aurel Ring One · Édition Fondateur
-                </span>
 
                 <h1
                   style={{
                     fontFamily: 'var(--font-display)',
                     fontSize: '34px',
-                    fontWeight: 600,
+                    fontWeight: 700,
                     letterSpacing: '-0.03em',
                     lineHeight: 1.1,
-                    color: '#FAF7F2',
-                    margin: '0 0 14px 0',
+                    color: '#FFFFFF',
+                    margin: '0 0 12px 0',
                   }}
                 >
                   Bienvenue chez Aurel
@@ -576,52 +640,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   style={{
                     fontSize: '15px',
                     lineHeight: 1.5,
-                    color: 'rgba(250, 247, 242, 0.62)',
-                    maxWidth: '300px',
+                    color: 'rgba(235, 235, 245, 0.56)',
+                    maxWidth: '275px',
                     margin: 0,
                   }}
                 >
-                  Sommeil, récupération, sport et nutrition réunis dans une seule expérience — sans abonnement obligatoire.
+                  Votre santé, votre sommeil et votre activité réunis au même endroit.
                 </p>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', margin: '28px 0' }}>
-                {[
-                  { icon: <Award size={15} />, text: 'Badge Édition Fondateur & garantie Aurel Care' },
-                  { icon: <Bluetooth size={15} />, text: 'Appairage instantané de votre Aurel Ring One' },
-                  { icon: <Heart size={15} />, text: 'Sync Apple Santé / Health Connect gratuite à vie' },
-                ].map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="aurel-bento-card aurel-bento-mono"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '12px',
-                      padding: '13px 16px',
-                      borderRadius: '18px',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '30px',
-                        height: '30px',
-                        borderRadius: '50%',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#FAF7F2',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {item.icon}
-                    </div>
-                    <span style={{ fontSize: '13.5px', color: 'rgba(250, 247, 242, 0.86)', fontWeight: 500 }}>
-                      {item.text}
-                    </span>
-                  </div>
-                ))}
               </div>
 
               <button
@@ -630,18 +655,17 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 style={{
                   width: '100%',
                   height: '54px',
-                  borderRadius: '18px',
-                  background: '#FAF7F2',
+                  borderRadius: '16px',
+                  background: '#FFFFFF',
                   color: '#000000',
                   border: 'none',
-                  fontSize: '15.5px',
-                  fontWeight: 700,
+                  fontSize: '16px',
+                  fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
                   cursor: 'pointer',
-                  boxShadow: '0 12px 30px rgba(250, 247, 242, 0.14)',
                 }}
               >
                 <span>Commencer</span>
@@ -651,7 +675,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           )}
 
           {/* ===============================================================
-              STEP 1: CONNEXION E-MAIL (Badge Fondateur + Aurelius + Aurel Care)
+              STEP 1: E-MAIL (Sobre, 100% dans l'app)
               =============================================================== */}
           {step === 'account' && (
             <motion.div
@@ -667,69 +691,57 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '18px',
-                paddingBottom: '10px',
+                paddingTop: '28px',
+                paddingBottom: '12px',
               }}
             >
               <div>
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'rgba(250, 247, 242, 0.48)',
-                  }}
-                >
-                  Étape 1 · Connexion client
-                </span>
                 <h2
                   style={{
                     fontFamily: 'var(--font-display)',
-                    fontSize: '28px',
-                    fontWeight: 600,
+                    fontSize: '30px',
+                    fontWeight: 700,
                     letterSpacing: '-0.03em',
-                    margin: '8px 0 8px 0',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
                   }}
                 >
-                  Votre e-mail d’achat
+                  Connexion
                 </h2>
                 <p
                   style={{
-                    fontSize: '14px',
-                    lineHeight: 1.5,
-                    color: 'rgba(250, 247, 242, 0.6)',
-                    margin: '0 0 22px 0',
+                    fontSize: '15px',
+                    lineHeight: 1.48,
+                    color: 'rgba(235, 235, 245, 0.56)',
+                    margin: '0 0 28px 0',
                   }}
                 >
-                  Saisissez l’adresse utilisée sur aurelring.com pour récupérer votre badge{' '}
-                  <strong style={{ color: '#FAF7F2', fontWeight: 600 }}>Édition Fondateur</strong> ainsi que vos statuts{' '}
-                  <strong style={{ color: '#FAF7F2', fontWeight: 600 }}>Aurelius</strong> et{' '}
-                  <strong style={{ color: '#FAF7F2', fontWeight: 600 }}>Aurel Care</strong>.
+                  Saisissez votre adresse e-mail d’achat. Nous allons vous envoyer un code à 6 chiffres.
                 </p>
 
-                <form onSubmit={handleEmailLookup} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <form id="aurel-email-form" onSubmit={handleEmailSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
-                      padding: '0 14px',
+                      padding: '0 15px',
                       height: '52px',
-                      borderRadius: '16px',
-                      background: '#08080A',
+                      borderRadius: '14px',
+                      background: '#141416',
                       border: authError
-                        ? '1px solid rgba(255, 69, 58, 0.65)'
-                        : '1px solid rgba(255, 255, 255, 0.14)',
+                        ? '1px solid rgba(255, 69, 58, 0.7)'
+                        : '1px solid rgba(255, 255, 255, 0.1)',
                     }}
                   >
-                    <Mail size={17} color="rgba(250, 247, 242, 0.5)" />
+                    <Mail size={17} color="rgba(235, 235, 245, 0.45)" />
                     <input
                       type="email"
                       inputMode="email"
                       autoComplete="email"
                       autoCapitalize="none"
-                      placeholder="prenom@exemple.com"
+                      autoFocus
+                      placeholder="nom@exemple.com"
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
@@ -740,198 +752,216 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                         background: 'transparent',
                         border: 'none',
                         outline: 'none',
-                        color: '#FAF7F2',
+                        color: '#FFFFFF',
                         fontSize: '16px',
                       }}
                     />
                   </div>
 
                   {authError && (
-                    <span style={{ fontSize: '12.5px', color: '#FF6961' }}>{authError}</span>
-                  )}
-
-                  {!membership && (
-                    <button
-                      type="submit"
-                      disabled={isCheckingEmail}
-                      style={{
-                        width: '100%',
-                        height: '50px',
-                        borderRadius: '16px',
-                        background: '#FAF7F2',
-                        color: '#000000',
-                        border: 'none',
-                        fontSize: '15px',
-                        fontWeight: 700,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        cursor: 'pointer',
-                        opacity: isCheckingEmail ? 0.7 : 1,
-                      }}
-                    >
-                      {isCheckingEmail ? (
-                        <>
-                          <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} />
-                          <span>Vérification en cours…</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{isShopifyNativeAuthSupported() ? 'Recevoir mon code à 6 chiffres' : 'Récupérer mes avantages'}</span>
-                          <ArrowRight size={16} />
-                        </>
-                      )}
-                    </button>
+                    <span style={{ fontSize: '13px', color: '#FF453A' }}>{authError}</span>
                   )}
                 </form>
-
-                {/* Founder & Membership Status Card */}
-                {membership && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={SLIDE_TRANSITION}
-                    className="aurel-bento-card aurel-bento-mono"
-                    style={{
-                      marginTop: '18px',
-                      padding: '18px',
-                      borderRadius: '22px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '14px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div className="aurel-icon-orb" style={{ background: 'rgba(255, 255, 255, 0.09)', border: '1px solid rgba(255,255,255,0.16)' }}>
-                          <Award size={16} color="#FAF7F2" />
-                        </div>
-                        <div>
-                          <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(250, 247, 242, 0.48)', fontWeight: 600 }}>
-                            Édition Fondateur
-                          </div>
-                          <div className="aurel-metric-num" style={{ fontSize: '17px', fontWeight: 600, color: '#FAF7F2' }}>
-                            {founderLabel}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          padding: '5px 10px',
-                          borderRadius: '99px',
-                          background: membership.founderNumber ? 'rgba(48, 209, 88, 0.16)' : 'rgba(255, 255, 255, 0.08)',
-                          color: membership.founderNumber ? '#30D158' : 'rgba(250, 247, 242, 0.72)',
-                          border: membership.founderNumber
-                            ? '1px solid rgba(48, 209, 88, 0.35)'
-                            : '1px solid rgba(255, 255, 255, 0.12)',
-                        }}
-                      >
-                        {membership.founderNumber ? 'Vérifié' : 'Compte lié'}
-                      </span>
-                    </div>
-
-                    <div style={{ height: '1px', background: 'rgba(255, 255, 255, 0.08)' }} />
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                      <div
-                        style={{
-                          padding: '11px 12px',
-                          borderRadius: '14px',
-                          background: 'rgba(255, 255, 255, 0.04)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                          <Sparkles size={13} color="rgba(250, 247, 242, 0.7)" />
-                          <span style={{ fontSize: '11px', fontWeight: 600, color: 'rgba(250, 247, 242, 0.65)' }}>
-                            Aurelius
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: membership.aureliusActive ? '#30D158' : '#FAF7F2' }}>
-                          {membership.aureliusActive
-                            ? membership.aureliusPlan === 'trial_3m'
-                              ? '3 mois offerts'
-                              : 'Actif'
-                            : 'Synchro commande'}
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          padding: '11px 12px',
-                          borderRadius: '14px',
-                          background: 'rgba(255, 255, 255, 0.04)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                          <ShieldCheck size={13} color="rgba(250, 247, 242, 0.7)" />
-                          <span style={{ fontSize: '11px', fontWeight: 600, color: 'rgba(250, 247, 242, 0.65)' }}>
-                            Aurel Care
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: membership.aurelCareActive ? '#30D158' : '#FAF7F2' }}>
-                          {membership.aurelCareActive ? 'Protection active' : 'Garantie légale 2 ans'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <span style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.48)', lineHeight: 1.4 }}>
-                      {membership.source === 'none'
-                        ? 'Votre adresse est enregistrée. Vos badges et statuts se synchroniseront automatiquement dès validation de votre commande aurelring.com.'
-                        : `Synchronisé avec ${membership.email}`}
-                    </span>
-                  </motion.div>
-                )}
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '20px' }}>
-                {membership && (
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('pairing', 1)}
-                    style={{
-                      width: '100%',
-                      height: '52px',
-                      borderRadius: '18px',
-                      background: '#FAF7F2',
-                      color: '#000000',
-                      border: 'none',
-                      fontSize: '15px',
-                      fontWeight: 700,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <span>Continuer vers ma bague</span>
-                    <ArrowRight size={17} />
-                  </button>
-                )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <button
+                  type="submit"
+                  form="aurel-email-form"
+                  disabled={isCheckingEmail}
+                  style={{
+                    width: '100%',
+                    height: '54px',
+                    borderRadius: '16px',
+                    background: '#FFFFFF',
+                    color: '#000000',
+                    border: 'none',
+                    fontSize: '16px',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    cursor: 'pointer',
+                    opacity: isCheckingEmail ? 0.65 : 1,
+                  }}
+                >
+                  {isCheckingEmail ? (
+                    <>
+                      <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                      <span>Envoi du code…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Continuer</span>
+                      <ArrowRight size={17} />
+                    </>
+                  )}
+                </button>
 
                 <button
                   type="button"
                   onClick={() => navigateTo('pairing', 1)}
                   style={{
                     width: '100%',
-                    height: '42px',
-                    borderRadius: '14px',
+                    height: '40px',
                     background: 'transparent',
                     border: 'none',
-                    color: 'rgba(250, 247, 242, 0.5)',
-                    fontSize: '13.5px',
+                    color: 'rgba(235, 235, 245, 0.45)',
+                    fontSize: '14px',
                     fontWeight: 500,
                     cursor: 'pointer',
                   }}
                 >
-                  Passer cette étape pour l’instant
+                  Plus tard
                 </button>
               </div>
+            </motion.div>
+          )}
+
+          {/* ===============================================================
+              STEP 2: CODE À 6 CHIFFRES (100% natif dans l'application)
+              =============================================================== */}
+          {step === 'code' && (
+            <motion.div
+              key="code"
+              custom={direction}
+              variants={SLIDE_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={SLIDE_TRANSITION}
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                paddingTop: '28px',
+                paddingBottom: '12px',
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: '30px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.03em',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
+                  }}
+                >
+                  Code de vérification
+                </h2>
+                <p
+                  style={{
+                    fontSize: '15px',
+                    lineHeight: 1.48,
+                    color: 'rgba(235, 235, 245, 0.56)',
+                    margin: '0 0 28px 0',
+                  }}
+                >
+                  Entrez le code à 6 chiffres envoyé à{' '}
+                  <strong style={{ color: '#FFFFFF', fontWeight: 600 }}>{email.trim().toLowerCase()}</strong>.
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '8px', marginBottom: '14px' }}>
+                  {otpDigits.map((digit, idx) => (
+                    <input
+                      key={idx}
+                      ref={(el) => {
+                        otpInputRefs.current[idx] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                      maxLength={6}
+                      value={digit}
+                      onChange={(e) => handleOtpInputChange(idx, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                      className="aurel-metric-num"
+                      style={{
+                        width: '100%',
+                        height: '58px',
+                        borderRadius: '14px',
+                        background: '#141416',
+                        border: otpError
+                          ? '1px solid rgba(255, 69, 58, 0.7)'
+                          : digit
+                            ? '1.5px solid rgba(255, 255, 255, 0.5)'
+                            : '1px solid rgba(255, 255, 255, 0.1)',
+                        color: '#FFFFFF',
+                        fontSize: '24px',
+                        fontWeight: 600,
+                        textAlign: 'center',
+                        outline: 'none',
+                      }}
+                    />
+                  ))}
+                </div>
+
+                {otpError && (
+                  <span style={{ fontSize: '13px', color: '#FF453A', display: 'block', marginBottom: '10px' }}>
+                    {otpError}
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0}
+                  onClick={() => {
+                    triggerHaptic();
+                    setResendCooldown(45);
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    padding: '4px 0',
+                    color: resendCooldown > 0 ? 'rgba(235, 235, 245, 0.35)' : 'rgba(235, 235, 245, 0.72)',
+                    fontSize: '13.5px',
+                    fontWeight: 500,
+                    cursor: resendCooldown > 0 ? 'default' : 'pointer',
+                  }}
+                >
+                  {resendCooldown > 0
+                    ? `Renvoyer le code dans ${resendCooldown} s`
+                    : 'Renvoyer le code'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={isVerifyingOtp || otpDigits.join('').length < 6}
+                onClick={() => handleVerifyOtp()}
+                style={{
+                  width: '100%',
+                  height: '54px',
+                  borderRadius: '16px',
+                  background: '#FFFFFF',
+                  color: '#000000',
+                  border: 'none',
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  cursor: 'pointer',
+                  opacity: isVerifyingOtp || otpDigits.join('').length < 6 ? 0.45 : 1,
+                }}
+              >
+                {isVerifyingOtp ? (
+                  <>
+                    <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                    <span>Vérification…</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Vérifier</span>
+                    <ArrowRight size={17} />
+                  </>
+                )}
+              </button>
             </motion.div>
           )}
 
