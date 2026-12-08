@@ -22,27 +22,47 @@ import {
   Radio,
   Heart,
   Bell,
-  Minus,
-  Plus,
   Check,
   Moon,
   Activity,
   Flame,
   Wind,
+  User,
 } from 'lucide-react';
 
 interface OnboardingFlowProps {
   onComplete: () => void;
 }
 
-type OnboardingStep = 'welcome' | 'account' | 'code' | 'pairing' | 'profile' | 'health';
+type OnboardingStep =
+  | 'welcome'
+  | 'account'
+  | 'code'
+  | 'pairing'
+  | 'sex'
+  | 'age'
+  | 'height'
+  | 'weight'
+  | 'goal'
+  | 'health'
+  | 'calibrating';
 
-const PROGRESS_STEPS: OnboardingStep[] = ['account', 'code', 'pairing', 'profile', 'health'];
+const PROGRESS_STEPS: OnboardingStep[] = [
+  'account',
+  'code',
+  'pairing',
+  'sex',
+  'age',
+  'height',
+  'weight',
+  'goal',
+  'health',
+];
 
 const SLIDE_VARIANTS = {
   enter: (direction: number) => ({
     opacity: 0,
-    x: direction >= 0 ? 24 : -24,
+    x: direction >= 0 ? 28 : -28,
   }),
   center: {
     opacity: 1,
@@ -50,14 +70,14 @@ const SLIDE_VARIANTS = {
   },
   exit: (direction: number) => ({
     opacity: 0,
-    x: direction >= 0 ? -20 : 20,
+    x: direction >= 0 ? -24 : 24,
   }),
 };
 
 const SLIDE_TRANSITION = {
   type: 'spring' as const,
-  stiffness: 380,
-  damping: 34,
+  stiffness: 360,
+  damping: 32,
   mass: 0.85,
 };
 
@@ -70,37 +90,361 @@ const GOALS: Array<{
   {
     id: 'sleep',
     title: 'Sommeil',
-    subtitle: 'Phases, qualité & SpO2',
-    icon: <Moon size={16} strokeWidth={1.8} />,
+    subtitle: 'Améliorer la qualité et les phases de sommeil',
+    icon: <Moon size={18} strokeWidth={1.8} />,
   },
   {
     id: 'recovery',
     title: 'Récupération',
-    subtitle: 'VRC, immunité & énergie',
-    icon: <Activity size={16} strokeWidth={1.8} />,
+    subtitle: 'Suivre la VRC, l’immunité et l’énergie',
+    icon: <Activity size={18} strokeWidth={1.8} />,
   },
   {
     id: 'sport',
     title: 'Sport',
-    subtitle: 'Course GPS & musculation',
-    icon: <Flame size={16} strokeWidth={1.8} />,
+    subtitle: 'Suivre les courses GPS et séances de musculation',
+    icon: <Flame size={18} strokeWidth={1.8} />,
   },
   {
     id: 'stress',
     title: 'Stress',
-    subtitle: 'Équilibre nerveux & calme',
-    icon: <Wind size={16} strokeWidth={1.8} />,
+    subtitle: 'Mesurer la charge nerveuse au fil de la journée',
+    icon: <Wind size={18} strokeWidth={1.8} />,
   },
 ];
 
 const SYNCED_METRICS = [
   'Fréquence cardiaque',
   'VRC (HRV)',
-  'Phases de sommeil',
+  'Sommeil',
   'SpO2 nocturne',
   'Température cutanée',
   'Pas & Calories',
 ];
+
+function triggerHaptic(ms = 10) {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate(ms);
+    } catch (_) {}
+  }
+}
+
+/**
+ * Rolling slot-machine digit readout (Cal AI / Apple Fitness style)
+ */
+const RollingValue: React.FC<{
+  text: string;
+  unit?: string;
+  direction?: number;
+  fontSize?: number;
+}> = ({ text, unit, direction = 1, fontSize = 46 }) => {
+  const chars = text.split('');
+  return (
+    <div
+      className="aurel-metric-num"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'baseline',
+        justifyContent: 'center',
+        fontSize: `${fontSize}px`,
+        fontWeight: 700,
+        color: '#FFFFFF',
+        lineHeight: 1.05,
+        letterSpacing: '-0.03em',
+      }}
+    >
+      {chars.map((ch, idx) => (
+        <span
+          key={`slot-${idx}`}
+          style={{
+            position: 'relative',
+            display: 'inline-block',
+            overflow: 'hidden',
+            height: `${Math.round(fontSize * 1.15)}px`,
+            minWidth: ch === '.' || ch === ',' || ch === "'" || ch === ' ' ? '0.32em' : '0.62em',
+            textAlign: 'center',
+          }}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={`${idx}-${ch}`}
+              initial={{ y: direction >= 0 ? 18 : -18, opacity: 0, filter: 'blur(2px)' }}
+              animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
+              exit={{ y: direction >= 0 ? -18 : 18, opacity: 0, filter: 'blur(2px)' }}
+              transition={{ type: 'spring', stiffness: 520, damping: 34, mass: 0.55 }}
+              style={{ display: 'inline-block' }}
+            >
+              {ch}
+            </motion.span>
+          </AnimatePresence>
+        </span>
+      ))}
+      {unit && (
+        <span
+          style={{
+            fontSize: `${Math.round(fontSize * 0.48)}px`,
+            fontWeight: 600,
+            color: 'rgba(250, 247, 242, 0.72)',
+            marginLeft: '6px',
+          }}
+        >
+          {unit}
+        </span>
+      )}
+    </div>
+  );
+};
+
+/**
+ * 120fps native momentum Horizontal Tick Ruler (Weight & Height)
+ */
+const HorizontalRuler: React.FC<{
+  min: number;
+  max: number;
+  step: number;
+  majorEvery: number;
+  value: number;
+  onChange: (next: number, dir: number) => void;
+}> = ({ min, max, step, majorEvery, value, onChange }) => {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const lastStepIdxRef = useRef<number>(-1);
+  const isProgrammaticRef = useRef<boolean>(false);
+  const TICK_PX = 10;
+  const totalSteps = Math.round((max - min) / step);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const idx = Math.round((value - min) / step);
+    const targetLeft = idx * TICK_PX;
+    if (Math.abs(el.scrollLeft - targetLeft) > 2) {
+      isProgrammaticRef.current = true;
+      el.scrollLeft = targetLeft;
+      lastStepIdxRef.current = idx;
+      requestAnimationFrame(() => {
+        isProgrammaticRef.current = false;
+      });
+    }
+  }, [min, max, step]);
+
+  const handleScroll = () => {
+    if (isProgrammaticRef.current) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    const rawIdx = Math.round(el.scrollLeft / TICK_PX);
+    const clampedIdx = Math.max(0, Math.min(totalSteps, rawIdx));
+    if (clampedIdx !== lastStepIdxRef.current) {
+      const dir = clampedIdx >= lastStepIdxRef.current ? 1 : -1;
+      lastStepIdxRef.current = clampedIdx;
+      const nextVal = Number((min + clampedIdx * step).toFixed(step < 1 ? 1 : 0));
+      triggerHaptic(6);
+      onChange(nextVal, dir);
+    }
+  };
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '104px', userSelect: 'none' }}>
+      {/* Soft edge fade masks */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 3,
+          background:
+            'linear-gradient(90deg, #000000 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 82%, #000000 100%)',
+        }}
+      />
+
+      {/* Fixed Center Needle */}
+      <div
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: '6px',
+          bottom: '16px',
+          width: '2.5px',
+          transform: 'translateX(-50%)',
+          borderRadius: '99px',
+          background: '#FAF7F2',
+          boxShadow: '0 0 12px rgba(250, 247, 242, 0.45)',
+          zIndex: 4,
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Native iOS Momentum Scroll Track */}
+      <div
+        ref={scrollerRef}
+        onScroll={handleScroll}
+        style={{
+          width: '100%',
+          height: '100%',
+          overflowX: 'auto',
+          overflowY: 'hidden',
+          WebkitOverflowScrolling: 'touch',
+          display: 'flex',
+          alignItems: 'flex-end',
+          paddingBottom: '18px',
+        }}
+      >
+        <div style={{ flex: '0 0 50%' }} />
+        <div style={{ display: 'flex', alignItems: 'flex-end', position: 'relative' }}>
+          {Array.from({ length: totalSteps + 1 }).map((_, idx) => {
+            const isMajor = idx % majorEvery === 0;
+            const isMid = !isMajor && majorEvery >= 10 && idx % (majorEvery / 2) === 0;
+            return (
+              <div
+                key={idx}
+                style={{
+                  width: `${TICK_PX}px`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <div
+                  style={{
+                    width: isMajor ? '1.6px' : '1px',
+                    height: isMajor ? '52px' : isMid ? '38px' : '26px',
+                    borderRadius: '2px',
+                    background: isMajor
+                      ? 'rgba(250, 247, 242, 0.58)'
+                      : isMid
+                        ? 'rgba(250, 247, 242, 0.34)'
+                        : 'rgba(250, 247, 242, 0.18)',
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ flex: '0 0 50%' }} />
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Tactile Vertical Wheel Picker for Age (momentum scroll + snap + fade)
+ */
+const VerticalAgeWheel: React.FC<{
+  min: number;
+  max: number;
+  value: number;
+  onChange: (next: number, dir: number) => void;
+}> = ({ min, max, value, onChange }) => {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const lastValRef = useRef<number>(value);
+  const ITEM_H = 54;
+  const count = max - min + 1;
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTop = (value - min) * ITEM_H;
+    lastValRef.current = value;
+  }, []);
+
+  const handleScroll = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const idx = Math.max(0, Math.min(count - 1, Math.round(el.scrollTop / ITEM_H)));
+    const nextVal = min + idx;
+    if (nextVal !== lastValRef.current) {
+      const dir = nextVal > lastValRef.current ? 1 : -1;
+      lastValRef.current = nextVal;
+      triggerHaptic(7);
+      onChange(nextVal, dir);
+    }
+  };
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: `${ITEM_H * 5}px`, overflow: 'hidden' }}>
+      {/* Center selection band */}
+      <div
+        style={{
+          position: 'absolute',
+          left: '16%',
+          right: '16%',
+          top: '50%',
+          height: `${ITEM_H}px`,
+          transform: 'translateY(-50%)',
+          borderRadius: '16px',
+          background: 'rgba(255, 255, 255, 0.07)',
+          border: '1px solid rgba(255, 255, 255, 0.14)',
+          pointerEvents: 'none',
+          zIndex: 1,
+        }}
+      />
+      {/* Top/Bottom fade mask */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 3,
+          background:
+            'linear-gradient(180deg, #000000 0%, rgba(0,0,0,0.65) 22%, rgba(0,0,0,0) 42%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.65) 78%, #000000 100%)',
+        }}
+      />
+      <div
+        ref={scrollerRef}
+        onScroll={handleScroll}
+        style={{
+          width: '100%',
+          height: '100%',
+          overflowY: 'auto',
+          WebkitOverflowScrolling: 'touch',
+          scrollSnapType: 'y mandatory',
+          position: 'relative',
+          zIndex: 2,
+        }}
+      >
+        <div style={{ height: `${ITEM_H * 2}px` }} />
+        {Array.from({ length: count }).map((_, idx) => {
+          const yr = min + idx;
+          const dist = Math.abs(yr - value);
+          const isSelected = dist === 0;
+          return (
+            <div
+              key={yr}
+              onClick={() => {
+                if (scrollerRef.current) {
+                  scrollerRef.current.scrollTo({ top: idx * ITEM_H, behavior: 'smooth' });
+                }
+              }}
+              className="aurel-metric-num"
+              style={{
+                height: `${ITEM_H}px`,
+                scrollSnapAlign: 'center',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                fontSize: isSelected ? '32px' : dist === 1 ? '23px' : '18px',
+                fontWeight: isSelected ? 700 : 400,
+                color: isSelected ? '#FFFFFF' : 'rgba(250, 247, 242, 0.42)',
+                transition: 'font-size 140ms ease, color 140ms ease',
+                cursor: 'pointer',
+              }}
+            >
+              <span>{yr}</span>
+              {isSelected && (
+                <span style={{ fontSize: '15px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.6)' }}>
+                  ans
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <div style={{ height: `${ITEM_H * 2}px` }} />
+      </div>
+    </div>
+  );
+};
 
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
   const { profile, updateProfile, updateRing, setIsPaired, isSimulating, toggleSimulation } = useApp();
@@ -108,7 +452,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const [step, setStep] = useState<OnboardingStep>('welcome');
   const [direction, setDirection] = useState<number>(1);
 
-  // Step 1 & 2: Client Email + In-App 6-Digit Verification Code (no external Shopify popup)
+  // Email & 6-digit in-app code
   const [email, setEmail] = useState<string>(() => getAccountEmail() || '');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isCheckingEmail, setIsCheckingEmail] = useState<boolean>(false);
@@ -118,7 +462,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  // Step 2: Ring BLE Pairing (or Demo mode)
+  // BLE Ring Pairing
   const [discoveredDevices, setDiscoveredDevices] = useState<DiscoveredBleDevice[]>([]);
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [connectingDeviceId, setConnectingDeviceId] = useState<string | null>(null);
@@ -126,31 +470,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const [bleError, setBleError] = useState<string | null>(null);
   const [isDemoExploration, setIsDemoExploration] = useState<boolean>(false);
 
-  // Step 3: Profile & Primary Goal
+  // Interactive Quiz Answers
   const [sex, setSex] = useState<BiologicalSex>(profile.sex || 'homme');
-  const [age, setAge] = useState<number>(profile.age || 26);
+  const [age, setAge] = useState<number>(profile.age || 25);
   const [heightCm, setHeightCm] = useState<number>(profile.heightCm || 176);
-  const [weightKg, setWeightKg] = useState<number>(profile.weightKg || 72);
+  const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>('cm');
+  const [heightRollDir, setHeightRollDir] = useState<number>(1);
+
+  const [weightKg, setWeightKg] = useState<number>(profile.weightKg || 72.5);
+  const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
+  const [weightRollDir, setWeightRollDir] = useState<number>(1);
+
   const [primaryGoal, setPrimaryGoal] = useState<PrimaryGoal>(profile.primaryGoal || 'recovery');
 
-  // Step 4: Health Sync & Notifications
+  // Health Sync & Calibration
   const [healthEnabled, setHealthEnabled] = useState<boolean>(true);
   const [notifEnabled, setNotifEnabled] = useState<boolean>(true);
-  const [isFinishing, setIsFinishing] = useState<boolean>(false);
+  const [calibPct, setCalibPct] = useState<number>(0);
 
-  const isAndroid =
-    typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
-
-  const triggerHaptic = (ms = 14) => {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try {
-        navigator.vibrate(ms);
-      } catch (_) {}
-    }
-  };
+  const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
 
   const navigateTo = (nextStep: OnboardingStep, dir = 1) => {
-    triggerHaptic();
+    triggerHaptic(12);
     setDirection(dir);
     setStep(nextStep);
   };
@@ -158,7 +499,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const stepIndex = PROGRESS_STEPS.indexOf(step);
   const progressPct = stepIndex >= 0 ? ((stepIndex + 1) / PROGRESS_STEPS.length) * 100 : 0;
 
-  // Auto-scan Bluetooth on Step 2 ('pairing')
+  // Cooldown timer for OTP resend
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  // Auto-scan Bluetooth on 'pairing'
   useEffect(() => {
     if (step !== 'pairing') return;
     let isMounted = true;
@@ -192,14 +540,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     };
   }, [step]);
 
-  // Resend cooldown timer on code screen
+  // Calibration animation on final step
   useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const t = setTimeout(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [resendCooldown]);
+    if (step !== 'calibrating') return;
+    setCalibPct(0);
+    let pct = 0;
+    const iv = setInterval(() => {
+      pct += 4;
+      if (pct >= 100) {
+        setCalibPct(100);
+        clearInterval(iv);
+        triggerHaptic(25);
+        setTimeout(() => {
+          onComplete();
+        }, 480);
+      } else {
+        setCalibPct(pct);
+      }
+    }, 55);
+    return () => clearInterval(iv);
+  }, [step, onComplete]);
 
-  // Step 1 handler: submit email -> request 6-digit code & move to in-app 'code' screen (zero external popup)
+  // Step 1: Email submit
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -250,7 +612,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     }
   };
 
-  // Step 2 handler: verify 6-digit code inside the app + silently sync Shopify subscriptions & membership
+  // Step 2: Verify 6-digit code in-app
   const handleVerifyOtp = async (codeOverride?: string) => {
     const code = (codeOverride ?? otpDigits.join('')).replace(/\D/g, '');
     if (code.length !== 6) {
@@ -294,7 +656,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           });
         }
       } else {
-        // Silent background lookup while relay API is not yet configured
         const status = await lookupAccountMembership(cleaned);
         updateRing({
           aurelCareActive: status.aurelCareActive,
@@ -315,28 +676,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     const digitsOnly = rawVal.replace(/\D/g, '');
     if (digitsOnly.length > 1) {
       const next = [...otpDigits];
-      for (let i = 0; i < 6; i++) {
-        next[i] = digitsOnly[i] || '';
-      }
+      for (let i = 0; i < 6; i++) next[i] = digitsOnly[i] || '';
       setOtpDigits(next);
-      const focusIdx = Math.min(5, digitsOnly.length);
-      otpInputRefs.current[focusIdx]?.focus();
-      if (digitsOnly.length >= 6) {
-        void handleVerifyOtp(digitsOnly.slice(0, 6));
-      }
+      otpInputRefs.current[Math.min(5, digitsOnly.length)]?.focus();
+      if (digitsOnly.length >= 6) void handleVerifyOtp(digitsOnly.slice(0, 6));
       return;
     }
-
     const next = [...otpDigits];
     next[index] = digitsOnly;
     setOtpDigits(next);
-    if (digitsOnly && index < 5) {
-      otpInputRefs.current[index + 1]?.focus();
-    }
+    if (digitsOnly && index < 5) otpInputRefs.current[index + 1]?.focus();
     const joined = next.join('');
-    if (joined.length === 6) {
-      void handleVerifyOtp(joined);
-    }
+    if (joined.length === 6) void handleVerifyOtp(joined);
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -345,7 +696,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     }
   };
 
-  // Step 2 handlers: BLE scan, connect, or "No ring yet" demo exploration
+  // Step 3: BLE pairing
   const handleRefreshScan = async () => {
     triggerHaptic();
     setBleError(null);
@@ -375,9 +726,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           isConnected: true,
           ...(res.battery && res.battery > 0 ? { batteryRing: res.battery } : {}),
         });
-        setTimeout(() => {
-          navigateTo('profile', 1);
-        }, 700);
+        setTimeout(() => navigateTo('sex', 1), 650);
       } else {
         setConnectingDeviceId(null);
         setBleError(res.error || 'Connexion impossible à cette bague.');
@@ -401,9 +750,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           isConnected: true,
           ...(res.battery && res.battery > 0 ? { batteryRing: res.battery } : {}),
         });
-        setTimeout(() => {
-          navigateTo('profile', 1);
-        }, 700);
+        setTimeout(() => navigateTo('sex', 1), 650);
       } else {
         setIsScanning(false);
         if (res.error) setBleError(res.error);
@@ -418,20 +765,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     triggerHaptic();
     qringBle.stopScan().catch(() => {});
     setIsDemoExploration(true);
-    if (!isSimulating) {
-      toggleSimulation();
-    }
-    navigateTo('profile', 1);
+    if (!isSimulating) toggleSimulation();
+    navigateTo('sex', 1);
   };
 
-  // Step 3 handler: save morphology & primary goal
-  const handleSaveProfileAndContinue = () => {
-    triggerHaptic();
+  // Final Health Sync -> Save profile -> Calibrating animation -> Dashboard
+  const handleStartCalibration = async (skipSync = false) => {
+    triggerHaptic(20);
+    const roundedWeight = Math.round(weightKg);
     updateProfile({
       sex,
       age,
       heightCm,
-      weightKg,
+      weightKg: roundedWeight,
       primaryGoal,
     });
     try {
@@ -439,41 +785,71 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
         sex,
         age,
         heightCm,
-        weightKg,
+        weightKg: roundedWeight,
       });
       saveDailyTargets(targets);
     } catch (_) {}
-    navigateTo('health', 1);
-  };
 
-  // Step 4 handler: activate Apple Health / Google Health Connect + Notifications & enter app
-  const handleFinishOnboarding = async (skipSync = false) => {
-    if (isFinishing) return;
-    setIsFinishing(true);
-    triggerHaptic(25);
-    try {
-      if (!skipSync && healthEnabled) {
-        setHealthKitAuthorization(true);
-        syncWithHealthKit();
-      }
-      if (!skipSync && notifEnabled) {
-        await requestBrowserNotificationPermission().catch(() => {});
-      }
-      if (connectedDeviceName || isDemoExploration) {
-        setIsPaired(true);
-      }
-    } finally {
-      setIsFinishing(false);
-      onComplete();
+    if (!skipSync && healthEnabled) {
+      setHealthKitAuthorization(true);
+      syncWithHealthKit();
     }
+    if (!skipSync && notifEnabled) {
+      await requestBrowserNotificationPermission().catch(() => {});
+    }
+    if (connectedDeviceName || isDemoExploration) {
+      setIsPaired(true);
+    }
+    navigateTo('calibrating', 1);
   };
 
   const handleBack = () => {
-    if (step === 'account') navigateTo('welcome', -1);
-    else if (step === 'code') navigateTo('account', -1);
-    else if (step === 'pairing') navigateTo('code', -1);
-    else if (step === 'profile') navigateTo('pairing', -1);
-    else if (step === 'health') navigateTo('profile', -1);
+    const order: OnboardingStep[] = [
+      'welcome',
+      'account',
+      'code',
+      'pairing',
+      'sex',
+      'age',
+      'height',
+      'weight',
+      'goal',
+      'health',
+    ];
+    const i = order.indexOf(step);
+    if (i > 0) navigateTo(order[i - 1], -1);
+  };
+
+  // Display helpers for Height & Weight units
+  const formattedHeight =
+    heightUnit === 'cm'
+      ? `${heightCm}`
+      : (() => {
+          const totalIn = Math.round(heightCm / 2.54);
+          const ft = Math.floor(totalIn / 12);
+          const inch = totalIn % 12;
+          return `${ft}'${inch}`;
+        })();
+
+  const formattedWeight =
+    weightUnit === 'kg'
+      ? weightKg.toFixed(1)
+      : (weightKg * 2.20462).toFixed(1);
+
+  const primaryBtnStyle: React.CSSProperties = {
+    width: '100%',
+    height: '56px',
+    borderRadius: '999px',
+    background: '#FAF7F2',
+    color: '#000000',
+    border: 'none',
+    fontSize: '16px',
+    fontWeight: 700,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    cursor: 'pointer',
   };
 
   return (
@@ -487,35 +863,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
         display: 'flex',
         flexDirection: 'column',
         paddingTop: 'max(env(safe-area-inset-top, 16px), 16px)',
-        paddingBottom: 'max(env(safe-area-inset-bottom, 20px), 20px)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 22px), 22px)',
         overflow: 'hidden',
       }}
     >
-      {/* Subtle ambient OLED top glow */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '-140px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '360px',
-          height: '260px',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(250, 247, 242, 0.08) 0%, rgba(0, 0, 0, 0) 72%)',
-          pointerEvents: 'none',
-        }}
-      />
-
-      {/* Top Navigation & Progress Bar (hidden on welcome) */}
-      {step !== 'welcome' && (
+      {/* Top Progress Bar */}
+      {step !== 'welcome' && step !== 'calibrating' && (
         <div
           style={{
             position: 'relative',
             zIndex: 2,
-            padding: '8px 20px 10px 20px',
+            padding: '8px 22px 12px 22px',
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
+            gap: '14px',
           }}
         >
           <button
@@ -523,11 +884,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
             onClick={handleBack}
             aria-label="Retour"
             style={{
-              width: '36px',
-              height: '36px',
+              width: '38px',
+              height: '38px',
               borderRadius: '50%',
-              background: 'rgba(255, 255, 255, 0.07)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
               color: '#FAF7F2',
               display: 'flex',
               alignItems: 'center',
@@ -536,13 +897,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
               flexShrink: 0,
             }}
           >
-            <ChevronLeft size={18} />
+            <ChevronLeft size={19} />
           </button>
 
-          <div style={{ flex: 1, height: '3px', borderRadius: '99px', background: 'rgba(255, 255, 255, 0.1)', overflow: 'hidden' }}>
+          <div
+            style={{
+              flex: 1,
+              height: '3.5px',
+              borderRadius: '99px',
+              background: 'rgba(255, 255, 255, 0.12)',
+              overflow: 'hidden',
+            }}
+          >
             <motion.div
               animate={{ width: `${progressPct}%` }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 30 }}
               style={{
                 height: '100%',
                 borderRadius: '99px',
@@ -550,23 +919,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
               }}
             />
           </div>
-
-          <span
-            className="aurel-metric-num"
-            style={{
-              fontSize: '11.5px',
-              fontWeight: 600,
-              color: 'rgba(250, 247, 242, 0.48)',
-              minWidth: '28px',
-              textAlign: 'right',
-            }}
-          >
-            {stepIndex + 1}/{PROGRESS_STEPS.length}
-          </span>
         </div>
       )}
 
-      {/* Main Animated Step Container */}
+      {/* Animated Step Body */}
       <div
         style={{
           position: 'relative',
@@ -581,7 +937,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
       >
         <AnimatePresence mode="wait" custom={direction}>
           {/* ===============================================================
-              STEP 0: WELCOME (Ultra-sobre Apple)
+              0. WELCOME
               =============================================================== */}
           {step === 'welcome' && (
             <motion.div
@@ -597,18 +953,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '110px',
+                paddingTop: '115px',
                 paddingBottom: '12px',
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-                <div
+                <motion.div
+                  initial={{ scale: 0.88, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
                   style={{
-                    width: '80px',
-                    height: '80px',
-                    borderRadius: '22px',
-                    background: '#141416',
-                    border: '1px solid rgba(255, 255, 255, 0.09)',
+                    width: '84px',
+                    height: '84px',
+                    borderRadius: '24px',
+                    background: '#0F0F12',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -618,9 +977,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   <img
                     src="/apple-touch-icon.png"
                     alt="Aurel"
-                    style={{ width: '50px', height: '50px', objectFit: 'contain', borderRadius: '12px' }}
+                    style={{ width: '54px', height: '54px', objectFit: 'contain', borderRadius: '14px' }}
                   />
-                </div>
+                </motion.div>
 
                 <h1
                   style={{
@@ -645,37 +1004,24 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                     margin: 0,
                   }}
                 >
-                  Votre santé, votre sommeil et votre activité réunis au même endroit.
+                  Configurons votre bague et vos repères physiologiques en quelques instants.
                 </p>
               </div>
 
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={() => navigateTo('account', 1)}
-                style={{
-                  width: '100%',
-                  height: '54px',
-                  borderRadius: '16px',
-                  background: '#FFFFFF',
-                  color: '#000000',
-                  border: 'none',
-                  fontSize: '16px',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                }}
+                style={primaryBtnStyle}
               >
                 <span>Commencer</span>
                 <ArrowRight size={17} />
-              </button>
+              </motion.button>
             </motion.div>
           )}
 
           {/* ===============================================================
-              STEP 1: E-MAIL (Sobre, 100% dans l'app)
+              1. E-MAIL
               =============================================================== */}
           {step === 'account' && (
             <motion.div
@@ -691,7 +1037,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '28px',
+                paddingTop: '24px',
                 paddingBottom: '12px',
               }}
             >
@@ -708,15 +1054,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 >
                   Connexion
                 </h2>
-                <p
-                  style={{
-                    fontSize: '15px',
-                    lineHeight: 1.48,
-                    color: 'rgba(235, 235, 245, 0.56)',
-                    margin: '0 0 28px 0',
-                  }}
-                >
-                  Saisissez votre adresse e-mail d’achat. Nous allons vous envoyer un code à 6 chiffres.
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 28px 0' }}>
+                  Saisissez votre e-mail d’achat pour recevoir votre code à 6 chiffres.
                 </p>
 
                 <form id="aurel-email-form" onSubmit={handleEmailSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -725,13 +1064,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                       display: 'flex',
                       alignItems: 'center',
                       gap: '10px',
-                      padding: '0 15px',
-                      height: '52px',
-                      borderRadius: '14px',
-                      background: '#141416',
-                      border: authError
-                        ? '1px solid rgba(255, 69, 58, 0.7)'
-                        : '1px solid rgba(255, 255, 255, 0.1)',
+                      padding: '0 16px',
+                      height: '54px',
+                      borderRadius: '16px',
+                      background: '#101013',
+                      border: authError ? '1px solid rgba(255, 69, 58, 0.7)' : '1px solid rgba(255, 255, 255, 0.12)',
                     }}
                   >
                     <Mail size={17} color="rgba(235, 235, 245, 0.45)" />
@@ -757,48 +1094,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                       }}
                     />
                   </div>
-
-                  {authError && (
-                    <span style={{ fontSize: '13px', color: '#FF453A' }}>{authError}</span>
-                  )}
+                  {authError && <span style={{ fontSize: '13px', color: '#FF453A' }}>{authError}</span>}
                 </form>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
                   type="submit"
                   form="aurel-email-form"
                   disabled={isCheckingEmail}
-                  style={{
-                    width: '100%',
-                    height: '54px',
-                    borderRadius: '16px',
-                    background: '#FFFFFF',
-                    color: '#000000',
-                    border: 'none',
-                    fontSize: '16px',
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    cursor: 'pointer',
-                    opacity: isCheckingEmail ? 0.65 : 1,
-                  }}
+                  style={{ ...primaryBtnStyle, opacity: isCheckingEmail ? 0.65 : 1 }}
                 >
                   {isCheckingEmail ? (
                     <>
                       <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} />
-                      <span>Envoi du code…</span>
+                      <span>Envoi…</span>
                     </>
                   ) : (
-                    <>
-                      <span>Continuer</span>
-                      <ArrowRight size={17} />
-                    </>
+                    <span>Continuer</span>
                   )}
-                </button>
-
+                </motion.button>
                 <button
                   type="button"
                   onClick={() => navigateTo('pairing', 1)}
@@ -809,7 +1125,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                     border: 'none',
                     color: 'rgba(235, 235, 245, 0.45)',
                     fontSize: '14px',
-                    fontWeight: 500,
                     cursor: 'pointer',
                   }}
                 >
@@ -820,7 +1135,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           )}
 
           {/* ===============================================================
-              STEP 2: CODE À 6 CHIFFRES (100% natif dans l'application)
+              2. CODE À 6 CHIFFRES (100% dans l'app)
               =============================================================== */}
           {step === 'code' && (
             <motion.div
@@ -836,7 +1151,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '28px',
+                paddingTop: '24px',
                 paddingBottom: '12px',
               }}
             >
@@ -851,24 +1166,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                     margin: '0 0 10px 0',
                   }}
                 >
-                  Code de vérification
+                  Code à 6 chiffres
                 </h2>
-                <p
-                  style={{
-                    fontSize: '15px',
-                    lineHeight: 1.48,
-                    color: 'rgba(235, 235, 245, 0.56)',
-                    margin: '0 0 28px 0',
-                  }}
-                >
-                  Entrez le code à 6 chiffres envoyé à{' '}
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 28px 0' }}>
+                  Entrez le code envoyé à{' '}
                   <strong style={{ color: '#FFFFFF', fontWeight: 600 }}>{email.trim().toLowerCase()}</strong>.
                 </p>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '8px', marginBottom: '14px' }}>
                   {otpDigits.map((digit, idx) => (
-                    <input
+                    <motion.input
                       key={idx}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.035, type: 'spring', stiffness: 420, damping: 28 }}
                       ref={(el) => {
                         otpInputRefs.current[idx] = el;
                       }}
@@ -884,12 +1195,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                         width: '100%',
                         height: '58px',
                         borderRadius: '14px',
-                        background: '#141416',
+                        background: '#101013',
                         border: otpError
                           ? '1px solid rgba(255, 69, 58, 0.7)'
                           : digit
-                            ? '1.5px solid rgba(255, 255, 255, 0.5)'
-                            : '1px solid rgba(255, 255, 255, 0.1)',
+                            ? '1.5px solid rgba(250, 247, 242, 0.55)'
+                            : '1px solid rgba(255, 255, 255, 0.12)',
                         color: '#FFFFFF',
                         fontSize: '24px',
                         fontWeight: 600,
@@ -900,11 +1211,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   ))}
                 </div>
 
-                {otpError && (
-                  <span style={{ fontSize: '13px', color: '#FF453A', display: 'block', marginBottom: '10px' }}>
-                    {otpError}
-                  </span>
-                )}
+                {otpError && <span style={{ fontSize: '13px', color: '#FF453A', display: 'block', marginBottom: '10px' }}>{otpError}</span>}
 
                 <button
                   type="button"
@@ -923,50 +1230,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                     cursor: resendCooldown > 0 ? 'default' : 'pointer',
                   }}
                 >
-                  {resendCooldown > 0
-                    ? `Renvoyer le code dans ${resendCooldown} s`
-                    : 'Renvoyer le code'}
+                  {resendCooldown > 0 ? `Renvoyer dans ${resendCooldown} s` : 'Renvoyer le code'}
                 </button>
               </div>
 
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 type="button"
                 disabled={isVerifyingOtp || otpDigits.join('').length < 6}
                 onClick={() => handleVerifyOtp()}
                 style={{
-                  width: '100%',
-                  height: '54px',
-                  borderRadius: '16px',
-                  background: '#FFFFFF',
-                  color: '#000000',
-                  border: 'none',
-                  fontSize: '16px',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                  opacity: isVerifyingOtp || otpDigits.join('').length < 6 ? 0.45 : 1,
+                  ...primaryBtnStyle,
+                  opacity: isVerifyingOtp || otpDigits.join('').length < 6 ? 0.4 : 1,
                 }}
               >
-                {isVerifyingOtp ? (
-                  <>
-                    <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} />
-                    <span>Vérification…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Vérifier</span>
-                    <ArrowRight size={17} />
-                  </>
-                )}
-              </button>
+                <span>{isVerifyingOtp ? 'Vérification…' : 'Continuer'}</span>
+              </motion.button>
             </motion.div>
           )}
 
           {/* ===============================================================
-              STEP 2: APPAIRAGE BAGUE (BLE Scan + Mode Démo sans bague)
+              3. APPAIRAGE BAGUE (Radar pulsant + Mode démo)
               =============================================================== */}
           {step === 'pairing' && (
             <motion.div
@@ -982,90 +1266,85 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '14px',
-                paddingBottom: '10px',
+                paddingTop: '18px',
+                paddingBottom: '12px',
               }}
             >
               <div>
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'rgba(250, 247, 242, 0.48)',
-                  }}
-                >
-                  Étape 2 · Connexion Bluetooth
-                </span>
                 <h2
                   style={{
                     fontFamily: 'var(--font-display)',
-                    fontSize: '28px',
-                    fontWeight: 600,
+                    fontSize: '30px',
+                    fontWeight: 700,
                     letterSpacing: '-0.03em',
-                    margin: '8px 0 8px 0',
+                    color: '#FFFFFF',
+                    margin: '0 0 8px 0',
                   }}
                 >
-                  Appairer votre Aurel Ring One
+                  Connecter ta bague
                 </h2>
-                <p
-                  style={{
-                    fontSize: '14px',
-                    lineHeight: 1.48,
-                    color: 'rgba(250, 247, 242, 0.6)',
-                    margin: '0 0 18px 0',
-                  }}
-                >
-                  Approchez votre bague de votre téléphone. Elle apparaît automatiquement ci-dessous.
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 20px 0' }}>
+                  Approche ton Aurel Ring One du téléphone pour l’appairer automatiquement.
                 </p>
 
-                {/* Ring Radar Visual */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '14px 0 18px 0',
-                    position: 'relative',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '124px',
-                      height: '124px',
-                      borderRadius: '50%',
-                      background: 'radial-gradient(circle, rgba(255,255,255,0.09) 0%, rgba(10,10,12,0.96) 70%)',
-                      border: connectedDeviceName
-                        ? '1.5px solid rgba(48, 209, 88, 0.65)'
-                        : '1px solid rgba(255, 255, 255, 0.14)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      position: 'relative',
-                    }}
-                  >
-                    <img
-                      src="/assets/ring/ring-front-tight.png"
-                      alt="Aurel Ring One"
+                {/* Animated Concentric Radar */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '18px 0 22px 0', position: 'relative' }}>
+                  <div style={{ position: 'relative', width: '144px', height: '144px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {!connectedDeviceName && (
+                      <>
+                        <motion.div
+                          animate={{ scale: [0.85, 1.45], opacity: [0.35, 0] }}
+                          transition={{ duration: 2.2, repeat: Infinity, ease: 'easeOut' }}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            borderRadius: '50%',
+                            border: '1px solid rgba(250, 247, 242, 0.4)',
+                          }}
+                        />
+                        <motion.div
+                          animate={{ scale: [0.85, 1.45], opacity: [0.35, 0] }}
+                          transition={{ duration: 2.2, delay: 1.1, repeat: Infinity, ease: 'easeOut' }}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            borderRadius: '50%',
+                            border: '1px solid rgba(250, 247, 242, 0.35)',
+                          }}
+                        />
+                      </>
+                    )}
+                    <div
                       style={{
-                        width: '74px',
-                        height: '74px',
-                        objectFit: 'contain',
-                        filter: 'brightness(1.15) contrast(1.08)',
+                        width: '116px',
+                        height: '116px',
+                        borderRadius: '50%',
+                        background: '#0F0F12',
+                        border: connectedDeviceName
+                          ? '1.5px solid #30D158'
+                          : '1px solid rgba(255, 255, 255, 0.14)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 2,
                       }}
-                    />
+                    >
+                      <img
+                        src="/assets/ring/ring-front-tight.png"
+                        alt="Aurel Ring One"
+                        style={{ width: '70px', height: '70px', objectFit: 'contain' }}
+                      />
+                    </div>
                   </div>
 
                   <div
                     style={{
-                      marginTop: '12px',
+                      marginTop: '14px',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px',
-                      fontSize: '12.5px',
-                      color: connectedDeviceName ? '#30D158' : 'rgba(250, 247, 242, 0.62)',
+                      fontSize: '13px',
+                      color: connectedDeviceName ? '#30D158' : 'rgba(250, 247, 242, 0.6)',
                       fontWeight: 500,
                     }}
                   >
@@ -1077,7 +1356,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                     ) : isScanning ? (
                       <>
                         <Radio size={14} style={{ animation: 'spin 2.2s linear infinite' }} />
-                        <span>Recherche Bluetooth en cours…</span>
+                        <span>Recherche Bluetooth…</span>
                       </>
                     ) : (
                       <span>Scan en pause</span>
@@ -1085,71 +1364,68 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   </div>
                 </div>
 
-                {/* Discovered Rings List */}
+                {/* Discovered Rings */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {discoveredDevices.map((dev) => {
-                    const isConnecting = connectingDeviceId === dev.deviceId;
-                    const displayName = formatRingDisplayName(dev.name, true);
-                    return (
-                      <button
-                        key={dev.deviceId}
-                        type="button"
-                        onClick={() => handleSelectDevice(dev)}
-                        className="aurel-bento-card aurel-bento-mono"
-                        style={{
-                          width: '100%',
-                          padding: '14px 16px',
-                          borderRadius: '18px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          color: '#FAF7F2',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <div className="aurel-icon-orb" style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)' }}>
-                            <Bluetooth size={15} color="#FAF7F2" />
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '14.5px', fontWeight: 600 }}>{displayName}</div>
-                            <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.5)' }}>
-                              {dev.rssi ? `Signal ${dev.rssi} dBm` : 'Prête à appairer'}
-                            </div>
+                  {discoveredDevices.map((dev) => (
+                    <motion.button
+                      key={dev.deviceId}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      whileTap={{ scale: 0.97 }}
+                      type="button"
+                      onClick={() => handleSelectDevice(dev)}
+                      style={{
+                        width: '100%',
+                        padding: '14px 16px',
+                        borderRadius: '18px',
+                        background: '#101013',
+                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        color: '#FFFFFF',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <Bluetooth size={17} color="#FAF7F2" />
+                        <div style={{ textAlign: 'left' }}>
+                          <div style={{ fontSize: '15px', fontWeight: 600 }}>{formatRingDisplayName(dev.name, true)}</div>
+                          <div style={{ fontSize: '12px', color: 'rgba(235, 235, 245, 0.5)' }}>
+                            {dev.rssi ? `Signal ${dev.rssi} dBm` : 'Prête à connecter'}
                           </div>
                         </div>
-
-                        <span
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            padding: '6px 12px',
-                            borderRadius: '99px',
-                            background: '#FAF7F2',
-                            color: '#000000',
-                          }}
-                        >
-                          {isConnecting ? 'Connexion…' : 'Connecter'}
-                        </span>
-                      </button>
-                    );
-                  })}
+                      </div>
+                      <span
+                        style={{
+                          padding: '6px 13px',
+                          borderRadius: '99px',
+                          background: '#FAF7F2',
+                          color: '#000000',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {connectingDeviceId === dev.deviceId ? 'Connexion…' : 'Connecter'}
+                      </span>
+                    </motion.button>
+                  ))}
 
                   {discoveredDevices.length === 0 && !connectedDeviceName && (
                     <div
-                      className="aurel-bento-mono"
                       style={{
                         padding: '14px 16px',
-                        borderRadius: '18px',
+                        borderRadius: '16px',
+                        background: '#0F0F12',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '10px',
                       }}
                     >
-                      <span style={{ fontSize: '12.5px', color: 'rgba(250, 247, 242, 0.55)' }}>
-                        {bleError || 'Placez la bague près du téléphone ou sur son socle.'}
+                      <span style={{ fontSize: '12.5px', color: 'rgba(235, 235, 245, 0.52)' }}>
+                        {bleError || 'Place la bague sur son socle ou près du téléphone.'}
                       </span>
                       <button
                         type="button"
@@ -1158,62 +1434,50 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                           padding: '7px 12px',
                           borderRadius: '99px',
                           background: 'rgba(255, 255, 255, 0.1)',
-                          border: '1px solid rgba(255, 255, 255, 0.16)',
+                          border: 'none',
                           color: '#FAF7F2',
                           fontSize: '12px',
                           fontWeight: 600,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
                           cursor: 'pointer',
                           flexShrink: 0,
                         }}
                       >
-                        <RefreshCw size={12} />
-                        <span>Scanner</span>
+                        Scanner
                       </button>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* "No ring yet" Demo Mode CTA */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '18px' }}>
-                <button
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
                   type="button"
                   onClick={handleExploreWithoutRing}
-                  className="aurel-bento-card"
                   style={{
                     width: '100%',
-                    height: '52px',
-                    borderRadius: '18px',
-                    background: 'rgba(255, 255, 255, 0.08)',
-                    border: '1px solid rgba(255, 255, 255, 0.16)',
+                    height: '54px',
+                    borderRadius: '999px',
+                    background: 'rgba(255, 255, 255, 0.09)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
                     color: '#FAF7F2',
-                    fontSize: '14.5px',
+                    fontSize: '15px',
                     fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
                     cursor: 'pointer',
                   }}
                 >
-                  <span>Je n’ai pas encore reçu ma bague</span>
-                </button>
-                <span style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.44)', textAlign: 'center' }}>
-                  Explorez toute l’application en mode démo — vous pourrez connecter votre bague à tout moment.
-                </span>
+                  Je n’ai pas encore reçu ma bague
+                </motion.button>
               </div>
             </motion.div>
           )}
 
           {/* ===============================================================
-              STEP 3: PROFIL & OBJECTIF (Taille, Poids, Âge + Objectif Principal)
+              4. QUESTION : SEXE (2 cartes spring)
               =============================================================== */}
-          {step === 'profile' && (
+          {step === 'sex' && (
             <motion.div
-              key="profile"
+              key="sex"
               custom={direction}
               variants={SLIDE_VARIANTS}
               initial="enter"
@@ -1225,276 +1489,504 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '12px',
-                paddingBottom: '10px',
+                paddingTop: '24px',
+                paddingBottom: '12px',
               }}
             >
               <div>
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'rgba(250, 247, 242, 0.48)',
-                  }}
-                >
-                  Étape 3 · Calibration
-                </span>
                 <h2
                   style={{
                     fontFamily: 'var(--font-display)',
-                    fontSize: '26px',
-                    fontWeight: 600,
+                    fontSize: '30px',
+                    fontWeight: 700,
                     letterSpacing: '-0.03em',
-                    margin: '6px 0 14px 0',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
                   }}
                 >
-                  Profil & Objectif
+                  Quel est ton sexe ?
                 </h2>
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 36px 0' }}>
+                  Cela permet de calibrer précisément ta dépense calorique et tes repères cardiaques.
+                </p>
 
-                {/* Biological Sex Segmented Control */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: '6px',
-                    padding: '4px',
-                    borderRadius: '14px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.09)',
-                    marginBottom: '12px',
-                  }}
-                >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {(
                     [
                       { id: 'homme', label: 'Homme' },
                       { id: 'femme', label: 'Femme' },
                     ] as const
-                  ).map((opt) => {
+                  ).map((opt, idx) => {
                     const active = sex === opt.id;
                     return (
-                      <button
+                      <motion.button
                         key={opt.id}
+                        initial={{ opacity: 0, y: 14 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: idx * 0.07, type: 'spring', stiffness: 360, damping: 28 }}
+                        whileTap={{ scale: 0.97 }}
                         type="button"
                         onClick={() => {
-                          triggerHaptic();
+                          triggerHaptic(12);
                           setSex(opt.id);
                         }}
                         style={{
-                          height: '38px',
-                          borderRadius: '11px',
-                          border: 'none',
-                          background: active ? '#FAF7F2' : 'transparent',
-                          color: active ? '#000000' : 'rgba(250, 247, 242, 0.65)',
-                          fontSize: '13.5px',
-                          fontWeight: 700,
+                          width: '100%',
+                          height: '68px',
+                          padding: '0 20px',
+                          borderRadius: '20px',
+                          background: active ? '#FAF7F2' : '#101013',
+                          border: active ? '1.5px solid #FAF7F2' : '1px solid rgba(255, 255, 255, 0.1)',
+                          color: active ? '#000000' : '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
                           cursor: 'pointer',
-                          transition: 'all 0.18s ease',
+                          transition: 'background 0.2s ease, color 0.2s ease',
                         }}
                       >
-                        {opt.label}
-                      </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                          <User size={19} strokeWidth={2} />
+                          <span style={{ fontSize: '17px', fontWeight: 600 }}>{opt.label}</span>
+                        </div>
+                        {active && (
+                          <motion.div
+                            initial={{ scale: 0 }}
+                            animate={{ scale: 1 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                          >
+                            <Check size={19} strokeWidth={2.6} />
+                          </motion.div>
+                        )}
+                      </motion.button>
                     );
                   })}
                 </div>
+              </div>
 
-                {/* Age, Height, Weight Steppers */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '18px' }}>
-                  {[
-                    {
-                      label: 'Âge',
-                      value: age,
-                      unit: 'ans',
-                      dec: () => setAge((v) => Math.max(14, v - 1)),
-                      inc: () => setAge((v) => Math.min(99, v + 1)),
-                    },
-                    {
-                      label: 'Taille',
-                      value: heightCm,
-                      unit: 'cm',
-                      dec: () => setHeightCm((v) => Math.max(130, v - 1)),
-                      inc: () => setHeightCm((v) => Math.min(220, v + 1)),
-                    },
-                    {
-                      label: 'Poids',
-                      value: weightKg,
-                      unit: 'kg',
-                      dec: () => setWeightKg((v) => Math.max(35, v - 1)),
-                      inc: () => setWeightKg((v) => Math.min(180, v + 1)),
-                    },
-                  ].map((m) => (
-                    <div
-                      key={m.label}
-                      className="aurel-bento-mono"
-                      style={{
-                        padding: '12px 10px',
-                        borderRadius: '18px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '8px',
-                      }}
-                    >
-                      <span style={{ fontSize: '10.5px', fontWeight: 600, color: 'rgba(250, 247, 242, 0.5)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                        {m.label}
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
-                        <span className="aurel-metric-num" style={{ fontSize: '24px', fontWeight: 400, color: '#FAF7F2', lineHeight: 1 }}>
-                          {m.value}
-                        </span>
-                        <span style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.5)' }}>{m.unit}</span>
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(10);
-                            m.dec();
-                          }}
-                          style={{
-                            width: '30px',
-                            height: '30px',
-                            borderRadius: '50%',
-                            background: 'rgba(255, 255, 255, 0.08)',
-                            border: '1px solid rgba(255, 255, 255, 0.14)',
-                            color: '#FAF7F2',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Minus size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic(10);
-                            m.inc();
-                          }}
-                          style={{
-                            width: '30px',
-                            height: '30px',
-                            borderRadius: '50%',
-                            background: 'rgba(255, 255, 255, 0.08)',
-                            border: '1px solid rgba(255, 255, 255, 0.14)',
-                            color: '#FAF7F2',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Plus size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => navigateTo('age', 1)}
+                style={primaryBtnStyle}
+              >
+                <span>Continuer</span>
+              </motion.button>
+            </motion.div>
+          )}
 
-                {/* Primary Goal 2x2 Grid */}
-                <div style={{ marginBottom: '10px' }}>
-                  <span
+          {/* ===============================================================
+              5. QUESTION : ÂGE (Roue verticale tactile)
+              =============================================================== */}
+          {step === 'age' && (
+            <motion.div
+              key="age"
+              custom={direction}
+              variants={SLIDE_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={SLIDE_TRANSITION}
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                paddingTop: '24px',
+                paddingBottom: '12px',
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: '30px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.03em',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
+                  }}
+                >
+                  Quel âge as-tu ?
+                </h2>
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 24px 0' }}>
+                  Utilisé pour calculer tes zones de fréquence cardiaque et ta récupération.
+                </p>
+
+                <VerticalAgeWheel
+                  min={14}
+                  max={85}
+                  value={age}
+                  onChange={(next) => setAge(next)}
+                />
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => navigateTo('height', 1)}
+                style={primaryBtnStyle}
+              >
+                <span>Continuer</span>
+              </motion.button>
+            </motion.div>
+          )}
+
+          {/* ===============================================================
+              6. QUESTION : TAILLE (Règle graduée glissante + chiffres qui roulent)
+              =============================================================== */}
+          {step === 'height' && (
+            <motion.div
+              key="height"
+              custom={direction}
+              variants={SLIDE_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={SLIDE_TRANSITION}
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                paddingTop: '24px',
+                paddingBottom: '12px',
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: '30px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.03em',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
+                  }}
+                >
+                  Quelle est ta taille ?
+                </h2>
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 28px 0' }}>
+                  Cela calibre la longueur de foulée et la distance mesurée par la bague.
+                </p>
+
+                {/* Unit Toggle (ft / cm) */}
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '34px' }}>
+                  <div
                     style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      letterSpacing: '0.12em',
-                      textTransform: 'uppercase',
-                      color: 'rgba(250, 247, 242, 0.48)',
-                      display: 'block',
-                      marginBottom: '10px',
+                      display: 'inline-grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      padding: '4px',
+                      borderRadius: '999px',
+                      background: '#141417',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      width: '188px',
                     }}
                   >
-                    Votre objectif principal
-                  </span>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                    {GOALS.map((g) => {
-                      const active = primaryGoal === g.id;
+                    {(['ft', 'cm'] as const).map((u) => {
+                      const active = heightUnit === u;
                       return (
                         <button
-                          key={g.id}
+                          key={u}
                           type="button"
                           onClick={() => {
                             triggerHaptic();
-                            setPrimaryGoal(g.id);
+                            setHeightUnit(u);
                           }}
-                          className="aurel-bento-card"
                           style={{
-                            padding: '14px',
-                            borderRadius: '20px',
-                            textAlign: 'left',
+                            height: '34px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            background: active ? '#FAF7F2' : 'transparent',
+                            color: active ? '#000000' : 'rgba(250, 247, 242, 0.55)',
+                            fontSize: '13.5px',
+                            fontWeight: 700,
                             cursor: 'pointer',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '8px',
-                            background: active
-                              ? 'linear-gradient(160deg, rgba(250, 247, 242, 0.16) 0%, rgba(20, 20, 24, 0.96) 100%)'
-                              : 'linear-gradient(168deg, rgba(20, 20, 24, 0.72) 0%, rgba(7, 7, 9, 0.96) 100%)',
-                            border: active
-                              ? '1.5px solid rgba(250, 247, 242, 0.75)'
-                              : '1px solid rgba(255, 255, 255, 0.1)',
-                            color: '#FAF7F2',
+                            transition: 'all 0.2s ease',
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <div
-                              style={{
-                                width: '32px',
-                                height: '32px',
-                                borderRadius: '50%',
-                                background: active ? '#FAF7F2' : 'rgba(255, 255, 255, 0.08)',
-                                color: active ? '#000000' : '#FAF7F2',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              {g.icon}
-                            </div>
-                            {active && <Check size={15} color="#FAF7F2" />}
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '14.5px', fontWeight: 600 }}>{g.title}</div>
-                            <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.55)', marginTop: '2px' }}>
-                              {g.subtitle}
-                            </div>
-                          </div>
+                          {u}
                         </button>
                       );
                     })}
                   </div>
                 </div>
+
+                {/* Rolling Readout */}
+                <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+                  <div style={{ fontSize: '13px', color: 'rgba(235, 235, 245, 0.5)', marginBottom: '6px' }}>
+                    Taille actuelle
+                  </div>
+                  <RollingValue
+                    text={formattedHeight}
+                    unit={heightUnit === 'cm' ? 'cm' : ''}
+                    direction={heightRollDir}
+                    fontSize={44}
+                  />
+                </div>
+
+                <HorizontalRuler
+                  min={130}
+                  max={220}
+                  step={1}
+                  majorEvery={10}
+                  value={heightCm}
+                  onChange={(next, dir) => {
+                    setHeightRollDir(dir);
+                    setHeightCm(next);
+                  }}
+                />
               </div>
 
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 type="button"
-                onClick={handleSaveProfileAndContinue}
-                style={{
-                  width: '100%',
-                  height: '52px',
-                  borderRadius: '18px',
-                  background: '#FAF7F2',
-                  color: '#000000',
-                  border: 'none',
-                  fontSize: '15px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                  marginTop: '14px',
-                }}
+                onClick={() => navigateTo('weight', 1)}
+                style={primaryBtnStyle}
               >
                 <span>Continuer</span>
-                <ArrowRight size={17} />
-              </button>
+              </motion.button>
             </motion.div>
           )}
 
           {/* ===============================================================
-              STEP 4: SYNC SANTÉ (Apple Health / Google Health Connect — Gratuit à vie)
+              7. QUESTION : POIDS (Règle graduée 0.1kg + chiffres qui roulent — style vidéo!)
+              =============================================================== */}
+          {step === 'weight' && (
+            <motion.div
+              key="weight"
+              custom={direction}
+              variants={SLIDE_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={SLIDE_TRANSITION}
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                paddingTop: '24px',
+                paddingBottom: '12px',
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: '30px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.03em',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
+                  }}
+                >
+                  Quel est ton poids ?
+                </h2>
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 28px 0' }}>
+                  Cela sera pris en compte lors du calcul de tes objectifs quotidiens.
+                </p>
+
+                {/* Unit Toggle (lbs / kg) */}
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '34px' }}>
+                  <div
+                    style={{
+                      display: 'inline-grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      padding: '4px',
+                      borderRadius: '999px',
+                      background: '#141417',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      width: '188px',
+                    }}
+                  >
+                    {(['lbs', 'kg'] as const).map((u) => {
+                      const active = weightUnit === u;
+                      return (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic();
+                            setWeightUnit(u);
+                          }}
+                          style={{
+                            height: '34px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            background: active ? '#FAF7F2' : 'transparent',
+                            color: active ? '#000000' : 'rgba(250, 247, 242, 0.55)',
+                            fontSize: '13.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                          }}
+                        >
+                          {u}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Rolling Readout */}
+                <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+                  <div style={{ fontSize: '13px', color: 'rgba(235, 235, 245, 0.5)', marginBottom: '6px' }}>
+                    Poids actuel
+                  </div>
+                  <RollingValue
+                    text={formattedWeight}
+                    unit={weightUnit}
+                    direction={weightRollDir}
+                    fontSize={44}
+                  />
+                </div>
+
+                <HorizontalRuler
+                  min={35}
+                  max={160}
+                  step={0.1}
+                  majorEvery={10}
+                  value={weightKg}
+                  onChange={(next, dir) => {
+                    setWeightRollDir(dir);
+                    setWeightKg(next);
+                  }}
+                />
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => navigateTo('goal', 1)}
+                style={primaryBtnStyle}
+              >
+                <span>Continuer</span>
+              </motion.button>
+            </motion.div>
+          )}
+
+          {/* ===============================================================
+              8. QUESTION : OBJECTIF PRINCIPAL (Cartes empilées animées)
+              =============================================================== */}
+          {step === 'goal' && (
+            <motion.div
+              key="goal"
+              custom={direction}
+              variants={SLIDE_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={SLIDE_TRANSITION}
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                paddingTop: '24px',
+                paddingBottom: '12px',
+              }}
+            >
+              <div>
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-display)',
+                    fontSize: '30px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.03em',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
+                  }}
+                >
+                  Quel est ton objectif principal ?
+                </h2>
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 24px 0' }}>
+                  Aurel mettra en avant les indicateurs les plus utiles pour toi.
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {GOALS.map((g, idx) => {
+                    const active = primaryGoal === g.id;
+                    return (
+                      <motion.button
+                        key={g.id}
+                        initial={{ opacity: 0, y: 14 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: idx * 0.055, type: 'spring', stiffness: 360, damping: 28 }}
+                        whileTap={{ scale: 0.97 }}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(12);
+                          setPrimaryGoal(g.id);
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '16px 18px',
+                          borderRadius: '20px',
+                          background: active ? '#FAF7F2' : '#101013',
+                          border: active ? '1.5px solid #FAF7F2' : '1px solid rgba(255, 255, 255, 0.1)',
+                          color: active ? '#000000' : '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          transition: 'background 0.2s ease, color 0.2s ease',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                          <div
+                            style={{
+                              width: '38px',
+                              height: '38px',
+                              borderRadius: '50%',
+                              background: active ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.08)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {g.icon}
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '16px', fontWeight: 600 }}>{g.title}</div>
+                            <div
+                              style={{
+                                fontSize: '12.5px',
+                                color: active ? 'rgba(0, 0, 0, 0.62)' : 'rgba(235, 235, 245, 0.52)',
+                                marginTop: '2px',
+                              }}
+                            >
+                              {g.subtitle}
+                            </div>
+                          </div>
+                        </div>
+                        {active && (
+                          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }}>
+                            <Check size={18} strokeWidth={2.6} />
+                          </motion.div>
+                        )}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={() => navigateTo('health', 1)}
+                style={primaryBtnStyle}
+              >
+                <span>Continuer</span>
+              </motion.button>
+            </motion.div>
+          )}
+
+          {/* ===============================================================
+              9. SYNC SANTÉ (Apple Santé / Google Health Connect — sobre)
               =============================================================== */}
           {step === 'health' && (
             <motion.div
@@ -1510,93 +2002,73 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '14px',
-                paddingBottom: '10px',
+                paddingTop: '24px',
+                paddingBottom: '12px',
               }}
             >
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      letterSpacing: '0.14em',
-                      textTransform: 'uppercase',
-                      color: 'rgba(250, 247, 242, 0.48)',
-                    }}
-                  >
-                    Étape 4 · Sync Santé
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '10.5px',
-                      fontWeight: 700,
-                      padding: '3px 9px',
-                      borderRadius: '99px',
-                      background: 'rgba(48, 209, 88, 0.14)',
-                      border: '1px solid rgba(48, 209, 88, 0.32)',
-                      color: '#30D158',
-                    }}
-                  >
-                    Gratuit à vie
-                  </span>
-                </div>
-
                 <h2
                   style={{
                     fontFamily: 'var(--font-display)',
-                    fontSize: '27px',
-                    fontWeight: 600,
+                    fontSize: '30px',
+                    fontWeight: 700,
                     letterSpacing: '-0.03em',
-                    margin: '0 0 8px 0',
+                    color: '#FFFFFF',
+                    margin: '0 0 10px 0',
                   }}
                 >
-                  {isAndroid ? 'Google Health Connect' : 'Apple Santé'}
+                  Synchronisation Santé
                 </h2>
-                <p
-                  style={{
-                    fontSize: '14px',
-                    lineHeight: 1.5,
-                    color: 'rgba(250, 247, 242, 0.6)',
-                    margin: '0 0 18px 0',
-                  }}
-                >
-                  Synchronisez automatiquement vos données biométriques avec{' '}
-                  <strong style={{ color: '#FAF7F2', fontWeight: 600 }}>Apple Santé</strong> et{' '}
-                  <strong style={{ color: '#FAF7F2', fontWeight: 600 }}>Google Health Connect</strong> — inclus gratuitement à vie, sans abonnement.
+                <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 24px 0' }}>
+                  Envoie automatiquement toutes les données mesurées par ta bague vers{' '}
+                  <strong style={{ color: '#FFFFFF', fontWeight: 600 }}>
+                    {isAndroid ? 'Google Health Connect' : 'Apple Santé'}
+                  </strong>
+                  .
                 </p>
 
-                {/* Health Sync Toggle Card */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
-                  <button
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+                  <motion.button
+                    whileTap={{ scale: 0.98 }}
                     type="button"
                     onClick={() => {
                       triggerHaptic();
                       setHealthEnabled((v) => !v);
                     }}
-                    className="aurel-bento-card aurel-bento-mono"
                     style={{
                       width: '100%',
                       padding: '16px',
                       borderRadius: '20px',
+                      background: '#101013',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      color: '#FFFFFF',
                       cursor: 'pointer',
-                      color: '#FAF7F2',
                       textAlign: 'left',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div className="aurel-icon-orb" style={{ background: 'rgba(255, 69, 58, 0.14)', border: '1px solid rgba(255, 69, 58, 0.35)' }}>
-                        <Heart size={16} color="#FF453A" fill="#FF453A" />
+                      <div
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          background: 'rgba(255, 69, 58, 0.14)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Heart size={17} color="#FF453A" fill="#FF453A" />
                       </div>
                       <div>
-                        <div style={{ fontSize: '14.5px', fontWeight: 600 }}>
-                          {isAndroid ? 'Google Health Connect' : 'Apple Santé · HealthKit'}
+                        <div style={{ fontSize: '15px', fontWeight: 600 }}>
+                          {isAndroid ? 'Google Health Connect' : 'Apple Santé'}
                         </div>
-                        <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.52)' }}>
-                          Synchro bidirectionnelle · Gratuit à vie
+                        <div style={{ fontSize: '12px', color: 'rgba(235, 235, 245, 0.5)' }}>
+                          FC, VRC, Sommeil, SpO2, Température, Pas
                         </div>
                       </div>
                     </div>
@@ -1605,44 +2077,55 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                         width: '24px',
                         height: '24px',
                         borderRadius: '50%',
-                        background: healthEnabled ? '#30D158' : 'rgba(255, 255, 255, 0.1)',
+                        background: healthEnabled ? '#30D158' : 'rgba(255, 255, 255, 0.12)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        flexShrink: 0,
                       }}
                     >
                       {healthEnabled && <Check size={14} color="#000000" strokeWidth={2.6} />}
                     </div>
-                  </button>
+                  </motion.button>
 
-                  <button
+                  <motion.button
+                    whileTap={{ scale: 0.98 }}
                     type="button"
                     onClick={() => {
                       triggerHaptic();
                       setNotifEnabled((v) => !v);
                     }}
-                    className="aurel-bento-card aurel-bento-mono"
                     style={{
                       width: '100%',
                       padding: '16px',
                       borderRadius: '20px',
+                      background: '#101013',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      color: '#FFFFFF',
                       cursor: 'pointer',
-                      color: '#FAF7F2',
                       textAlign: 'left',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div className="aurel-icon-orb" style={{ background: 'rgba(255, 255, 255, 0.08)', border: '1px solid rgba(255, 255, 255, 0.16)' }}>
-                        <Bell size={16} color="#FAF7F2" />
+                      <div
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Bell size={17} color="#FAF7F2" />
                       </div>
                       <div>
-                        <div style={{ fontSize: '14.5px', fontWeight: 600 }}>Notifications intelligentes</div>
-                        <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.52)' }}>
-                          Bilan sommeil du matin & alerte batterie faible
+                        <div style={{ fontSize: '15px', fontWeight: 600 }}>Notifications</div>
+                        <div style={{ fontSize: '12px', color: 'rgba(235, 235, 245, 0.5)' }}>
+                          Bilan sommeil du matin & batterie faible
                         </div>
                       </div>
                     </div>
@@ -1651,30 +2134,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                         width: '24px',
                         height: '24px',
                         borderRadius: '50%',
-                        background: notifEnabled ? '#FAF7F2' : 'rgba(255, 255, 255, 0.1)',
+                        background: notifEnabled ? '#FAF7F2' : 'rgba(255, 255, 255, 0.12)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        flexShrink: 0,
                       }}
                     >
                       {notifEnabled && <Check size={14} color="#000000" strokeWidth={2.6} />}
                     </div>
-                  </button>
+                  </motion.button>
                 </div>
 
-                {/* Synced Metrics Pills */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
                   {SYNCED_METRICS.map((label) => (
                     <span
                       key={label}
                       style={{
-                        fontSize: '11.5px',
+                        fontSize: '12px',
                         fontWeight: 500,
                         padding: '6px 11px',
                         borderRadius: '99px',
-                        background: 'rgba(255, 255, 255, 0.05)',
-                        border: '1px solid rgba(255, 255, 255, 0.09)',
+                        background: 'rgba(255, 255, 255, 0.06)',
                         color: 'rgba(250, 247, 242, 0.72)',
                       }}
                     >
@@ -1684,49 +2164,86 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '20px' }}>
-                <button
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
                   type="button"
-                  disabled={isFinishing}
-                  onClick={() => handleFinishOnboarding(false)}
-                  style={{
-                    width: '100%',
-                    height: '54px',
-                    borderRadius: '18px',
-                    background: '#FAF7F2',
-                    color: '#000000',
-                    border: 'none',
-                    fontSize: '15.5px',
-                    fontWeight: 700,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    cursor: 'pointer',
-                    opacity: isFinishing ? 0.7 : 1,
-                  }}
+                  onClick={() => handleStartCalibration(false)}
+                  style={primaryBtnStyle}
                 >
-                  <span>{isFinishing ? 'Configuration…' : 'Activer et accéder à Aurel'}</span>
-                  <ArrowRight size={17} />
-                </button>
-
+                  <span>Continuer</span>
+                </motion.button>
                 <button
                   type="button"
-                  onClick={() => handleFinishOnboarding(true)}
+                  onClick={() => handleStartCalibration(true)}
                   style={{
                     width: '100%',
                     height: '40px',
-                    borderRadius: '14px',
                     background: 'transparent',
                     border: 'none',
-                    color: 'rgba(250, 247, 242, 0.48)',
-                    fontSize: '13.5px',
-                    fontWeight: 500,
+                    color: 'rgba(235, 235, 245, 0.45)',
+                    fontSize: '14px',
                     cursor: 'pointer',
                   }}
                 >
-                  Configurer plus tard
+                  Plus tard
                 </button>
+              </div>
+            </motion.div>
+          )}
+
+          {/* ===============================================================
+              10. CALIBRATION ANIMÉE (Anneau 0 -> 100%)
+              =============================================================== */}
+          {step === 'calibrating' && (
+            <motion.div
+              key="calibrating"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={SLIDE_TRANSITION}
+              style={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                gap: '24px',
+              }}
+            >
+              <div style={{ position: 'relative', width: '148px', height: '148px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <svg width="148" height="148" viewBox="0 0 148 148" style={{ transform: 'rotate(-90deg)' }}>
+                  <circle cx="74" cy="74" r="64" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
+                  <circle
+                    cx="74"
+                    cy="74"
+                    r="64"
+                    fill="none"
+                    stroke="#FAF7F2"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 64}
+                    strokeDashoffset={2 * Math.PI * 64 * (1 - calibPct / 100)}
+                    style={{ transition: 'stroke-dashoffset 60ms linear' }}
+                  />
+                </svg>
+                <span className="aurel-metric-num" style={{ position: 'absolute', fontSize: '30px', fontWeight: 700, color: '#FFFFFF' }}>
+                  {calibPct}%
+                </span>
+              </div>
+
+              <div>
+                <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, margin: '0 0 8px 0' }}>
+                  Préparation de ton espace
+                </h2>
+                <p style={{ fontSize: '14px', color: 'rgba(235, 235, 245, 0.56)', margin: 0 }}>
+                  {calibPct < 35
+                    ? 'Calibration morphologique…'
+                    : calibPct < 70
+                      ? 'Calcul de tes repères sommeil & VRC…'
+                      : 'Finalisation des objectifs quotidiens…'}
+                </p>
               </div>
             </motion.div>
           )}
