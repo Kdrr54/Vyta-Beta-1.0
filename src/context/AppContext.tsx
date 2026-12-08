@@ -378,8 +378,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // État premier lancement
   const [isFirstLaunch, setIsFirstLaunch] = useState<boolean>(false);
 
-  // État appairage (Prêt & actif pour l'expérience design)
-  const [isPaired, setIsPairedState] = useState<boolean>(true);
+  // État appairage / onboarding (false à la 1re ouverture -> lance OnboardingFlow)
+  const [isPaired, setIsPairedState] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('vyta_ring_paired_final') === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const setIsPaired = (paired: boolean) => {
     setIsPairedState(paired);

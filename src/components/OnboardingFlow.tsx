@@ -292,7 +292,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           isConnected: true,
           ...(res.battery && res.battery > 0 ? { batteryRing: res.battery } : {}),
         });
-        setIsPaired(true);
         setTimeout(() => {
           navigateTo('profile', 1);
         }, 700);
@@ -319,7 +318,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           isConnected: true,
           ...(res.battery && res.battery > 0 ? { batteryRing: res.battery } : {}),
         });
-        setIsPaired(true);
         setTimeout(() => {
           navigateTo('profile', 1);
         }, 700);
