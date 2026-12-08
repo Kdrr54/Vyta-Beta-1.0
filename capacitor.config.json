@@ -4,7 +4,7 @@
   "webDir": "dist",
   "bundledWebRuntime": false,
   "server": {
-    "hostname": "stoic"
+    "hostname": "Aurel"
   },
   "ios": {
     "scheme": "Aurel",
