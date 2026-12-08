@@ -333,9 +333,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [cardThemeMode, setCardThemeModeState] = useState<'monochrome' | 'colored'>(() => {
     if (typeof window !== 'undefined') {
-      return (localStorage.getItem('vyta_card_theme_mode') as 'monochrome' | 'colored') || 'colored';
+      return (localStorage.getItem('vyta_card_theme_mode') as 'monochrome' | 'colored') || 'monochrome';
     }
-    return 'colored';
+    return 'monochrome';
   });
 
   const setCardThemeMode = (mode: 'monochrome' | 'colored') => {
