@@ -7,6 +7,19 @@ import { Language, TranslationKey, getTranslation, detectDefaultLanguage } from 
 import { qringBle, BleRingData } from '../lib/qringBleService';
 import { buildSleepSummary } from '../lib/sleepAlgorithm';
 import { computeImmunityAnomaly } from '../lib/immunityRadar';
+import { detectDaytimeNaps, mergeDayNaps, dismissAutoNap } from '../lib/napDetector';
+
+function dateKeyForDaysAgo(daysAgo: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - Math.max(0, daysAgo));
+  return toLocalDateKey(d);
+}
+
+function refreshAutoNaps(cur: DayMetrics, daysAgo: number, incomingRingNaps?: NapRecord[]): void {
+  const dayKey = dateKeyForDaysAgo(daysAgo);
+  const autoNaps = detectDaytimeNaps(cur, daysAgo === 0, dayKey);
+  cur.naps = mergeDayNaps(cur.naps, incomingRingNaps, autoNaps);
+}
 
 /**
  * Synchronise de façon cohérente l'Énergie Corporelle (au réveil, actuelle, prévue au coucher)
@@ -567,6 +580,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             cur.restingBpm = data.heartRate!;
           }
 
+          if (Array.isArray(data.heartRateLog) && data.heartRateLog.length === 48) {
+            refreshAutoNaps(cur, daysAgo);
+            syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
+          }
+
           next[idx] = cur;
           try {
             localStorage.setItem('vyta_week_data', JSON.stringify(next));
@@ -798,6 +816,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const activePillars = [cur.pillars.sleep, cur.pillars.recovery, cur.pillars.activity].filter((v) => v > 0);
             cur.score = activePillars.length > 0 ? Math.round(activePillars.reduce((a, b) => a + b, 0) / activePillars.length) : 0;
           }
+          if (Array.isArray(cur.stepsHourly) && cur.stepsHourly.length === 24) {
+            refreshAutoNaps(cur, daysAgo);
+          }
           const sleptMin = (cur.sleep?.deepMin || 0) + (cur.sleep?.remMin || 0) + (cur.sleep?.lightMin || 0);
           if (sleptMin >= 60 && (!cur.resp || cur.resp === 0)) {
             const baseHrv = cur.hrv || 45;
@@ -895,9 +916,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const activePillars = [cur.pillars.sleep, cur.pillars.recovery, cur.pillars.activity].filter((v) => v > 0);
             cur.score = activePillars.length > 0 ? Math.round(activePillars.reduce((a, b) => a + b, 0) / activePillars.length) : 0;
           }
-          if (data.naps && Array.isArray(data.naps)) {
-            cur.naps = data.naps;
-          }
+          refreshAutoNaps(cur, daysAgo, Array.isArray(data.naps) ? data.naps : undefined);
           syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
           next[idx] = cur;
           try {
@@ -912,7 +931,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const dAgo = data.daysAgo ?? 0;
           const idx = Math.max(0, Math.min(6, TODAY_INDEX - dAgo));
           const cur = { ...(next[idx] || {}) } as DayMetrics;
-          cur.naps = data.naps!;
+          refreshAutoNaps(cur, dAgo, data.naps!);
           syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
           next[idx] = cur;
           try {
@@ -1679,6 +1698,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [selectedDay]);
 
   const deleteNap = useCallback((napId: string) => {
+    dismissAutoNap(napId);
     setWeekData((prev) => {
       const next = [...prev];
       const cur = { ...(next[selectedDay] || emptyDayMetrics) };
