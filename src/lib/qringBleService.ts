@@ -367,7 +367,7 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 23 &&
+            parsed?.cfgVer === 24 &&
             typeof parsed?.minutes === 'number' &&
             (parsed.minutes === 0 || parsed.minutes === 30 || parsed.minutes === 60) &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
@@ -1969,7 +1969,7 @@ class QRingBleService {
       localStorage.setItem(
         'vyta_hw_programmed_interval',
         JSON.stringify({
-          cfgVer: 23,
+          cfgVer: 24,
           deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
           minutes: mins,
           ts: Date.now(),
@@ -2026,12 +2026,17 @@ class QRingBleService {
   }
 
   /**
-   * SpO2 (red/IR LED) is only enabled during nighttime sleep window (22:00 -> 08:00)
-   * just like Oura Ring, saving ~1-1.5 days of battery without losing sleep oxygen tracking.
+   * Smart Nighttime Sleep Sensor Window (Oura-style) for SpO2 (0x2C, red/IR LED) & HRV (0x38, 60s green LED):
+   * - Active overnight (22:00 -> 10:00) so late sleepers (e.g. 01:45 -> 09:30) never miss morning REM/SpO2/HRV.
+   * - Automatically cuts OFF as soon as today's main sleep (0x27) is synced after wake-up (from 06:00 onward),
+   *   and stays OFF all day until 22:00 — eliminating ~14 long 60s green LED flashes + daytime red LED flashes.
    */
-  private isNightSpo2Window(): boolean {
+  private isNightSleepSensorWindow(): boolean {
     const h = new Date().getHours();
-    return h >= 22 || h < 8;
+    if (h >= 22) return true;
+    if (h < 6) return true;
+    if (h < 10) return !this.hasBigDataSleepToday;
+    return false;
   }
 
   /**
@@ -2140,8 +2145,9 @@ class QRingBleService {
           await this.executeSdkCmd(0x36, [0x01], 340);
         }
 
-        // 4. Configure Scheduled SpO2 (0x2C — BloodOxygenSettingReq: nighttime only 22:00-08:00, OFF during daytime & Pause)
-        const wantSpo2 = isActive && this.isNightSpo2Window();
+        // 4. Configure Scheduled SpO2 (0x2C — BloodOxygenSettingReq: smart night window only, OFF during daytime & Pause)
+        const wantNightSensors = isActive && this.isNightSleepSensorWindow();
+        const wantSpo2 = wantNightSensors;
         const validSpo2Int = isPerformance ? 30 : 60;
         await this.executeSdkCmd(0x2C, [0x02, wantSpo2 ? 0x01 : 0x00, validSpo2Int], 360);
         let spo2Verify = await this.executeSdkCmd(0x2C, [0x01], 360);
@@ -2150,8 +2156,8 @@ class QRingBleService {
           spo2Verify = await this.executeSdkCmd(0x2C, [0x01], 340);
         }
 
-        // 5. Configure Scheduled HRV (0x38 — HrvSettingReq: ON in Endurance & Performance, OFF in Pause)
-        const wantHrv = isActive;
+        // 5. Configure Scheduled HRV (0x38 — HrvSettingReq: smart night window only like Oura, saves ~14x 60s green LEDs/day)
+        const wantHrv = wantNightSensors;
         await this.executeSdkCmd(0x38, [0x02, wantHrv ? 0x01 : 0x00], 360);
         const hrvVerify = await this.executeSdkCmd(0x38, [0x01], 360);
 
@@ -3181,6 +3187,12 @@ class QRingBleService {
                 continue;
               }
               this.hasBigDataSleepToday = true;
+              // Dès que le sommeil du matin est reçu, couper immédiatement SpO2 + HRV si la fenêtre nuit est terminée
+              if (!this.isNightSleepSensorWindow() && (this.hardwareConfigStatus.spo2Enabled || this.hardwareConfigStatus.hrvEnabled)) {
+                setTimeout(() => {
+                  this.querySensorConfigs().catch(() => {});
+                }, 800);
+              }
             }
 
             const sleepHours = parseFloat((finalTotalMin / 60).toFixed(4));
@@ -4235,11 +4247,9 @@ class QRingBleService {
       if (!this.isApplyingSensorConfig) {
         const isActiveMode = this.configuredIntervalMinutes > 0;
         const isPerformance = isActiveMode && this.configuredIntervalMinutes <= 30;
-        const expectedOn = isSpo2
-          ? (isActiveMode && this.isNightSpo2Window())
-          : isHrv
-            ? isActiveMode
-            : false;
+        const expectedOn = (isSpo2 || isHrv)
+          ? (isActiveMode && this.isNightSleepSensorWindow())
+          : false;
         if (isEnabled !== expectedOn && Date.now() - this.lastSecondaryFixAt > 5000) {
           this.lastSecondaryFixAt = Date.now();
           console.warn(`[Aurel BLE] ${sensorName} mismatch (ring=${isEnabled ? 'ON' : 'OFF'}, expected=${expectedOn ? 'ON' : 'OFF'}). Enforcing QCBandSDK...`);

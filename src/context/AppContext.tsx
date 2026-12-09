@@ -581,6 +581,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
 
           if (Array.isArray(data.heartRateLog) && data.heartRateLog.length === 48) {
+            // Dérivation physiologique du Stress diurne depuis FC réelle (0x15) + Température (0 LED supplémentaire)
+            // Complète les créneaux diurnes où la HRV (0x38) est volontairement coupée la journée (mode nuit Oura).
+            const baseRest = cur.restingBpm && cur.restingBpm >= 42 && cur.restingBpm <= 85 ? cur.restingBpm : 62;
+            const sLog = Array.isArray(cur.stressLog) && cur.stressLog.length === 48 ? [...cur.stressLog] : new Array(48).fill(0);
+            const tLog = Array.isArray(cur.tempLog) && cur.tempLog.length === 48 ? cur.tempLog : null;
+            const hrvLog = Array.isArray(cur.hrvLog) && cur.hrvLog.length === 48 ? cur.hrvLog : null;
+            cur.hrLog!.forEach((bpmVal, sIdx) => {
+              if (bpmVal >= 40 && bpmVal <= 200) {
+                const hasHrvAtSlot = hrvLog && hrvLog[sIdx] >= 5 && hrvLog[sIdx] < 250;
+                if (!hasHrvAtSlot && (!sLog[sIdx] || sLog[sIdx] === 0)) {
+                  const hrDelta = bpmVal - baseRest;
+                  const tempPenalty = tLog && tLog[sIdx] > 37.2 ? Math.min(12, (tLog[sIdx] - 37.2) * 10) : 0;
+                  sLog[sIdx] = Math.max(12, Math.min(90, Math.round(28 + hrDelta * 1.45 + tempPenalty)));
+                }
+              }
+            });
+            const validS = sLog.filter((v) => v > 0 && v <= 100);
+            if (validS.length > 0) {
+              const latestS = validS[validS.length - 1];
+              cur.stressLog = sLog;
+              cur.stress = latestS;
+              cur.stressAvg = Math.round(validS.reduce((a, b) => a + b, 0) / validS.length);
+              cur.stressMin = Math.min(...validS);
+              cur.stressMax = Math.max(...validS);
+              cur.stressLevel = latestS < 30 ? 'Bas' : latestS < 60 ? 'Normal' : 'Stress';
+            }
+
             refreshAutoNaps(cur, daysAgo);
             syncBodyEnergy(cur, idx === TODAY_INDEX, idx > 0 ? next[idx - 1] : undefined);
           }

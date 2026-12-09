@@ -709,8 +709,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       title: 'Performance',
                       sub: '30m · ~3j',
                       bio: isEn
-                        ? 'HR, HRV & Temp every 30 min · SpO2 overnight (22:00–08:00).'
-                        : 'FC, VRC & Temp toutes les 30 min · SpO2 la nuit (22h–8h).',
+                        ? 'HR & Temp every 30 min · HRV & SpO2 overnight only (wake auto-off).'
+                        : 'FC & Temp toutes les 30 min · VRC & SpO2 la nuit uniquement (coupure au réveil).',
                       accent: '#FAF7F2',
                       accentBg: 'rgba(255, 255, 255, 0.09)',
                       accentBorder: 'rgba(255, 255, 255, 0.32)',
@@ -735,8 +735,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       title: 'Endurance',
                       sub: '1h · ~5–6j',
                       bio: isEn
-                        ? 'HR, HRV & Temp every 1h · SpO2 overnight (22:00–08:00) for max battery.'
-                        : 'FC, VRC & Temp chaque 1 h · SpO2 la nuit uniquement (22h–8h).',
+                        ? 'HR & Temp every 1h · HRV & SpO2 overnight only (max battery).'
+                        : 'FC & Temp chaque 1 h · VRC & SpO2 la nuit uniquement (autonomie max).',
                       accent: '#30D158',
                       accentBg: 'rgba(48, 209, 88, 0.11)',
                       accentBorder: 'rgba(48, 209, 88, 0.45)',
