@@ -8,7 +8,7 @@ import {
   setAccountEmail,
 } from './warrantyService';
 
-export const SHOPIFY_STORE_URL = 'https://iiqs19-ew.myshopify.com';
+export const SHOPIFY_STORE_URL = 'https://aurellabs.myshopify.com';
 export const SHOPIFY_SHOP_ID = '110655504714';
 export const SHOPIFY_CLIENT_ID = '457fdc8a-7e58-4036-ba59-4192ad5223d4';
 export const SHOPIFY_CALLBACK_SCHEME = `shop.${SHOPIFY_SHOP_ID}.app`;
@@ -250,6 +250,7 @@ const FULL_CUSTOMER_QUERY = `
       }
       orders(first: 20, sortKey: PROCESSED_AT, reverse: true) {
         nodes {
+          name
           financialStatus
           cancelledAt
           processedAt
@@ -264,6 +265,10 @@ const FULL_CUSTOMER_QUERY = `
               sku
               title
               variantTitle
+              customAttributes {
+                key
+                value
+              }
             }
           }
         }
@@ -438,6 +443,8 @@ export async function fetchShopifyCustomerMembership(
   const orders: any[] = customer.orders?.nodes || [];
   let hasRingOrder = false;
   let ringFinish: RingFinish | undefined;
+  let sizingPending = false;
+  let confirmSizeUrl: string | undefined;
 
   for (const ord of orders) {
     if (ord?.cancelledAt) continue;
@@ -454,8 +461,28 @@ export async function fetchShopifyCustomerMembership(
       if (!ringFinish) {
         ringFinish = inferRingFinishFromItem(ringItem);
       }
+
+      const attrs: Array<{ key?: string; value?: string }> = ringItem.customAttributes || [];
+      const sizeAttr = attrs.find((a) => String(a?.key || '').toLowerCase() === 'taille')?.value;
+      const kitAttr = attrs.find((a) => String(a?.key || '').toLowerCase().includes('sizing'))?.value;
+
       if (!ringSize) {
-        ringSize = inferRingSizeFromText(ringItem.variantTitle) ?? inferRingSizeFromText(ringItem.title);
+        ringSize =
+          inferRingSizeFromText(sizeAttr) ??
+          inferRingSizeFromText(ringItem.variantTitle) ??
+          inferRingSizeFromText(ringItem.title);
+      }
+
+      const isAwaitingSize =
+        !ringSize &&
+        (String(sizeAttr || '').toLowerCase().includes('confirmer') ||
+          String(kitAttr || '').toLowerCase().startsWith('oui'));
+      if (isAwaitingSize && !sizingPending) {
+        sizingPending = true;
+        const q = new URLSearchParams();
+        if (ord.name) q.set('order', String(ord.name));
+        if (email) q.set('email', email);
+        confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/confirmer-ma-taille${q.toString() ? `?${q.toString()}` : ''}`;
       }
 
       // Départ des 3 mois offerts : date de livraison estimée / expédition de la bague si disponible,
@@ -493,6 +520,8 @@ export async function fetchShopifyCustomerMembership(
     ringOwner: hasRingOrder,
     ringFinish,
     ringSize,
+    sizingPending,
+    confirmSizeUrl,
     aureliusActive,
     aureliusPlan,
     aureliusExpiresAt,

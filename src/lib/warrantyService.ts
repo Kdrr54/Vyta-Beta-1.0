@@ -15,6 +15,8 @@ export interface AccountMembershipStatus {
   ringOwner?: boolean;
   ringFinish?: RingFinish;
   ringSize?: number;
+  sizingPending?: boolean;
+  confirmSizeUrl?: string;
   aureliusActive: boolean;
   aureliusPlan: 'trial_3m' | 'aurelius_monthly' | 'pack_aurelius_care' | 'none';
   aureliusExpiresAt?: string;
