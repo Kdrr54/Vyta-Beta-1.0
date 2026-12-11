@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { TabType, AppTheme, RingFinish, BiologicalSex, UserProfile, RingDevice, SensorIntervals, SensorIntervalOption, DayMetrics, NapRecord } from '../types';
 import { TODAY_INDEX, weekMetrics, ringDevice as defaultRing, defaultSensorIntervals, createEmptyWeekMetrics, emptyDayMetrics, calculateEstimatedBatteryDays, refreshCalendar, computeRealCurrentWeek, toLocalDateKey } from '../data/health';
 import { checkWarrantyForEmail } from '../lib/warrantyService';
+import { syncShopifyMembershipIfNeeded } from '../lib/shopifyAuthService';
 import { dispatchApplePush, requestBrowserNotificationPermission, schedulePlannedPush, scheduleDailyPush, cancelPlannedPush } from '../lib/apnsService';
 import { Language, TranslationKey, getTranslation, detectDefaultLanguage } from '../lib/i18n';
 import { qringBle, BleRingData } from '../lib/qringBleService';
@@ -220,18 +221,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return defaultRing;
   });
 
-  // Vérification réelle de la garantie Aurel Care selon l'e-mail du compte
+  // Synchronisation silencieuse Shopify (TTL 15 min via refresh_token + HTTP natif) :
+  // reflète automatiquement nouveaux abonnements, taille confirmée, résiliations ou remboursements.
   useEffect(() => {
     let active = true;
-    checkWarrantyForEmail().then((w) => {
+    const syncMembership = async () => {
+      try {
+        const shopify = await syncShopifyMembershipIfNeeded(false);
+        if (!active) return;
+        if (shopify?.membership) {
+          const m = shopify.membership;
+          updateRing({
+            aurelCareActive: m.aurelCareActive,
+            aurelCareExpires: m.aurelCareExpiresAt || '',
+            ...(m.ringSize ? { ringSize: m.ringSize } : {}),
+          });
+          if (shopify.firstName) {
+            setProfile((prev) => (prev.firstName ? prev : { ...prev, firstName: shopify.firstName! }));
+          }
+          return;
+        }
+      } catch (_) {}
+      const w = await checkWarrantyForEmail();
       if (!active) return;
       updateRing({
         aurelCareActive: w.active,
         aurelCareExpires: w.expiresAt || '',
       });
-    });
+    };
+
+    syncMembership();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncMembership();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 

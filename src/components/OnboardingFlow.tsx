@@ -9,6 +9,10 @@ import {
   lookupAccountMembership,
   setAccountEmail,
 } from '../lib/warrantyService';
+import {
+  isShopifyNativeAuthSupported,
+  loginWithShopifyOtp,
+} from '../lib/shopifyAuthService';
 import { requestBrowserNotificationPermission } from '../lib/apnsService';
 import { setHealthKitAuthorization, syncWithHealthKit } from '../lib/appleHealthKit';
 import { computeRecommendedDailyTargets, saveDailyTargets } from '../lib/calAiService';
@@ -561,7 +565,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     return () => clearInterval(iv);
   }, [step, onComplete]);
 
-  // Step 1: Email submit
+  // Step 1: Email submit (100% Shopify Customer Account API natif via CapacitorHttp sur iOS)
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -582,6 +586,33 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
         });
       }
 
+      // 100% Shopify + App natif iOS (HTTP natif Swift, zéro CORS, zéro serveur tiers)
+      if (isShopifyNativeAuthSupported()) {
+        const res = await loginWithShopifyOtp(cleaned);
+        if (res.cancelled) {
+          setIsCheckingEmail(false);
+          return;
+        }
+        if (!res.ok) {
+          setAuthError(res.error || 'Connexion Shopify impossible. Réessayez.');
+          setIsCheckingEmail(false);
+          return;
+        }
+        if (res.firstName) {
+          updateProfile({ firstName: res.firstName });
+        }
+        if (res.membership) {
+          updateRing({
+            aurelCareActive: Boolean(res.membership.aurelCareActive),
+            aurelCareExpires: res.membership.aurelCareExpiresAt || '',
+            ...(res.membership.ringSize ? { ringSize: res.membership.ringSize } : {}),
+          });
+        }
+        navigateTo('pairing', 1);
+        return;
+      }
+
+      // Fallback Web / Preview
       const authApiBase =
         (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AUREL_AUTH_API) ||
         (typeof window !== 'undefined' ? localStorage.getItem('aurel_auth_api_url') : null);

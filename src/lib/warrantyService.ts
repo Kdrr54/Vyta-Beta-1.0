@@ -1,3 +1,5 @@
+import type { RingFinish } from '../types';
+
 export interface WarrantyStatus {
   email: string | null;
   active: boolean;
@@ -11,12 +13,16 @@ export interface AccountMembershipStatus {
   founderNumber: number | null;
   founderTotal: number;
   ringOwner?: boolean;
+  ringFinish?: RingFinish;
+  ringSize?: number;
   aureliusActive: boolean;
   aureliusPlan: 'trial_3m' | 'aurelius_monthly' | 'pack_aurelius_care' | 'none';
+  aureliusExpiresAt?: string;
   aurelCareActive: boolean;
   aurelCarePlan: 'aurel_care' | 'pack_aurelius_care' | 'legal_2y' | 'none';
   aurelCareExpiresAt?: string;
   source: 'remote' | 'registry' | 'none';
+  syncedAt?: number;
 }
 
 export interface WarrantyRecord {
@@ -71,10 +77,16 @@ export function getCachedMembership(): AccountMembershipStatus | null {
   }
 }
 
-function saveCachedMembership(status: AccountMembershipStatus): void {
+export const MEMBERSHIP_CACHE_TTL_MS = 15 * 60 * 1000; // 15 min
+
+export function saveCachedMembership(status: AccountMembershipStatus): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(MEMBERSHIP_CACHE_KEY, JSON.stringify(status));
+    const payload: AccountMembershipStatus = {
+      ...status,
+      syncedAt: status.syncedAt ?? Date.now(),
+    };
+    localStorage.setItem(MEMBERSHIP_CACHE_KEY, JSON.stringify(payload));
   } catch (_) {}
 }
 
@@ -98,7 +110,14 @@ export async function lookupAccountMembership(emailInput?: string | null): Promi
   if (!email) return empty;
 
   const cached = getCachedMembership();
-  if (cached && cached.source === 'remote' && cached.email === email) {
+  const isCacheFresh = Boolean(
+    cached &&
+    cached.source === 'remote' &&
+    cached.email === email &&
+    cached.syncedAt &&
+    Date.now() - cached.syncedAt < MEMBERSHIP_CACHE_TTL_MS
+  );
+  if (isCacheFresh && cached) {
     return cached;
   }
 

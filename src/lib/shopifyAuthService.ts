@@ -1,5 +1,12 @@
-import { Capacitor } from '@capacitor/core';
-import { AccountMembershipStatus, setAccountEmail } from './warrantyService';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import type { RingFinish } from '../types';
+import {
+  AccountMembershipStatus,
+  MEMBERSHIP_CACHE_TTL_MS,
+  getCachedMembership,
+  saveCachedMembership,
+  setAccountEmail,
+} from './warrantyService';
 
 export const SHOPIFY_STORE_URL = 'https://iiqs19-ew.myshopify.com';
 export const SHOPIFY_SHOP_ID = '110655504714';
@@ -27,6 +34,48 @@ export interface ShopifyLoginResult {
   email?: string;
   firstName?: string;
   membership?: AccountMembershipStatus;
+}
+
+/**
+ * Exécute un POST HTTP via CapacitorHttp (URLSession natif iOS / OkHttp Android)
+ * pour contourner définitivement les blocages CORS de WKWebView ("Load failed")
+ * sans aucun serveur intermédiaire.
+ */
+async function nativeHttpPost(
+  url: string,
+  headers: Record<string, string>,
+  data: string | Record<string, any>
+): Promise<{ status: number; data: any }> {
+  if (Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.post({
+      url,
+      headers,
+      data,
+    });
+    let parsed = res.data;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        // keep raw string
+      }
+    }
+    return { status: res.status, data: parsed };
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: typeof data === 'string' ? data : JSON.stringify(data),
+  });
+  const text = await res.text().catch(() => '');
+  let parsed: any = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // keep raw string
+  }
+  return { status: res.status, data: parsed };
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -111,20 +160,20 @@ async function exchangeCodeForToken(code: string, codeVerifier: string): Promise
     redirect_uri: SHOPIFY_REDIRECT_URI,
     code,
     code_verifier: codeVerifier,
-  });
+  }).toString();
 
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
+  const res = await nativeHttpPost(
+    TOKEN_URL,
+    { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
+  );
 
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new Error(`Shopify token exchange failed (${res.status}): ${txt.slice(0, 120)}`);
+  if (res.status < 200 || res.status >= 300 || !res.data?.access_token) {
+    const detail = typeof res.data === 'string' ? res.data.slice(0, 120) : JSON.stringify(res.data || {}).slice(0, 120);
+    throw new Error(`Shopify token exchange failed (${res.status}): ${detail}`);
   }
 
-  const data = await res.json();
+  const data = res.data;
   const expiresInSec = typeof data.expires_in === 'number' ? data.expires_in : 3600;
   const session: ShopifySession = {
     accessToken: data.access_token,
@@ -147,14 +196,16 @@ export async function refreshShopifySession(): Promise<ShopifySession | null> {
       grant_type: 'refresh_token',
       client_id: SHOPIFY_CLIENT_ID,
       refresh_token: current.refreshToken,
-    });
-    const res = await fetch(TOKEN_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
+    }).toString();
+
+    const res = await nativeHttpPost(
+      TOKEN_URL,
+      { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    );
+
+    if (res.status < 200 || res.status >= 300 || !res.data?.access_token) return null;
+    const data = res.data;
     const expiresInSec = typeof data.expires_in === 'number' ? data.expires_in : 3600;
     const updated: ShopifySession = {
       accessToken: data.access_token,
@@ -170,19 +221,18 @@ export async function refreshShopifySession(): Promise<ShopifySession | null> {
 }
 
 async function queryCustomerAccountGraphQL(accessToken: string, query: string): Promise<any> {
-  const res = await fetch(GRAPHQL_URL, {
-    method: 'POST',
-    headers: {
+  const res = await nativeHttpPost(
+    GRAPHQL_URL,
+    {
       'Content-Type': 'application/json',
       Authorization: accessToken,
     },
-    body: JSON.stringify({ query }),
-  });
-  if (!res.ok) {
+    { query }
+  );
+  if (res.status < 200 || res.status >= 300) {
     throw new Error(`Shopify GraphQL HTTP ${res.status}`);
   }
-  const json = await res.json();
-  return json;
+  return res.data;
 }
 
 const FULL_CUSTOMER_QUERY = `
@@ -192,17 +242,28 @@ const FULL_CUSTOMER_QUERY = `
       emailAddress {
         emailAddress
       }
-      metafield(namespace: "aurel", key: "founder_number") {
+      founderMetafield: metafield(namespace: "aurel", key: "founder_number") {
+        value
+      }
+      sizeMetafield: metafield(namespace: "aurel", key: "ring_size") {
         value
       }
       orders(first: 20, sortKey: PROCESSED_AT, reverse: true) {
         nodes {
           financialStatus
+          cancelledAt
           processedAt
+          fulfillments(first: 5) {
+            nodes {
+              createdAt
+              estimatedDeliveryAt
+            }
+          }
           lineItems(first: 10) {
             nodes {
               sku
               title
+              variantTitle
             }
           }
         }
@@ -230,17 +291,19 @@ const BASIC_CUSTOMER_QUERY = `
       emailAddress {
         emailAddress
       }
-      metafield(namespace: "aurel", key: "founder_number") {
+      founderMetafield: metafield(namespace: "aurel", key: "founder_number") {
         value
       }
       orders(first: 20, sortKey: PROCESSED_AT, reverse: true) {
         nodes {
           financialStatus
+          cancelledAt
           processedAt
           lineItems(first: 10) {
             nodes {
               sku
               title
+              variantTitle
             }
           }
         }
@@ -249,12 +312,34 @@ const BASIC_CUSTOMER_QUERY = `
   }
 `;
 
-function matchSkuOrTitle(item: { sku?: string | null; title?: string | null }, skuPrefix: string, titleKeyword: string): boolean {
+function matchSkuOrTitle(
+  item: { sku?: string | null; title?: string | null },
+  skuPrefix: string,
+  titleKeyword: string
+): boolean {
   const sku = (item?.sku || '').trim().toUpperCase();
   const title = (item?.title || '').trim().toLowerCase();
   if (sku && sku.startsWith(skuPrefix.toUpperCase())) return true;
   if (title && title.includes(titleKeyword.toLowerCase())) return true;
   return false;
+}
+
+function inferRingFinishFromItem(item: { sku?: string | null; title?: string | null; variantTitle?: string | null }): RingFinish | undefined {
+  const sku = (item?.sku || '').trim().toUpperCase();
+  const text = `${item?.title || ''} ${item?.variantTitle || ''}`.toLowerCase();
+  if (sku.includes('GOLD') || text.includes('or') || text.includes('gold') || text.includes('champagne')) return 'champagne';
+  if (sku.includes('BLACK') || text.includes('noir') || text.includes('black') || text.includes('gunmetal') || text.includes('matte')) return 'gunmetal';
+  if (sku.includes('ROSE') || text.includes('rose')) return 'rose';
+  if (sku.includes('SILVER') || text.includes('argent') || text.includes('silver') || text.includes('titane')) return 'silver';
+  return undefined;
+}
+
+function inferRingSizeFromText(raw?: string | null): number | undefined {
+  if (!raw) return undefined;
+  const m = String(raw).match(/\b(6|7|8|9|10|11|12|13)\b/);
+  if (!m) return undefined;
+  const n = parseInt(m[1], 10);
+  return n >= 6 && n <= 13 ? n : undefined;
 }
 
 export async function fetchShopifyCustomerMembership(
@@ -283,19 +368,31 @@ export async function fetchShopifyCustomerMembership(
   if (!customer) return null;
 
   const email = (customer.emailAddress?.emailAddress || '').trim().toLowerCase() || null;
-  const firstName = typeof customer.firstName === 'string' && customer.firstName.trim() ? customer.firstName.trim() : undefined;
+  const firstName =
+    typeof customer.firstName === 'string' && customer.firstName.trim()
+      ? customer.firstName.trim()
+      : undefined;
 
   if (email) {
     setAccountEmail(email);
   }
 
-  // 1. Parse Founder Number from metafield `aurel.founder_number`
+  // 1. Parse Founder Number (`aurel.founder_number`) & confirmed Ring Size (`aurel.ring_size`)
   let founderNumber: number | null = null;
-  const rawFounder = customer.metafield?.value;
+  const rawFounder = customer.founderMetafield?.value ?? customer.metafield?.value;
   if (rawFounder !== undefined && rawFounder !== null && rawFounder !== '') {
     const parsedNum = parseInt(String(rawFounder), 10);
     if (Number.isFinite(parsedNum) && parsedNum >= 1 && parsedNum <= 200) {
       founderNumber = parsedNum;
+    }
+  }
+
+  let ringSize: number | undefined;
+  const rawSize = customer.sizeMetafield?.value;
+  if (rawSize !== undefined && rawSize !== null && rawSize !== '') {
+    const parsedSize = parseInt(String(rawSize), 10);
+    if (Number.isFinite(parsedSize) && parsedSize >= 6 && parsedSize <= 13) {
+      ringSize = parsedSize;
     }
   }
 
@@ -305,6 +402,7 @@ export async function fetchShopifyCustomerMembership(
   let aurelCareExpiresAt: string | undefined;
   let aureliusActive = false;
   let aureliusPlan: AccountMembershipStatus['aureliusPlan'] = 'none';
+  let aureliusExpiresAt: string | undefined;
 
   const contracts: any[] = customer.subscriptionContracts?.nodes || [];
   for (const c of contracts) {
@@ -317,6 +415,7 @@ export async function fetchShopifyCustomerMembership(
         aurelCareExpiresAt = c.nextBillingDate || undefined;
         aureliusActive = true;
         aureliusPlan = 'pack_aurelius_care';
+        aureliusExpiresAt = c.nextBillingDate || undefined;
       } else if (matchSkuOrTitle(ln, 'AUREL-CARE-MO', 'aurel care')) {
         if (aurelCarePlan !== 'pack_aurelius_care') {
           aurelCareActive = true;
@@ -327,34 +426,61 @@ export async function fetchShopifyCustomerMembership(
         if (!aureliusActive) {
           aureliusActive = true;
           aureliusPlan = 'aurelius_monthly';
+          aureliusExpiresAt = c.nextBillingDate || undefined;
         }
       }
     }
   }
 
-  // 3. Parse paid orders for Aurel Ring One (90-day Aurelius trial + 2-year EU legal warranty)
+  // 3. Parse paid & non-refunded / non-cancelled orders for Aurel Ring One
+  //    - 90-day free Aurelius trial starts from fulfillment/delivery date (not purchase date, so Sizing Kit wait never eats into the trial!)
+  //    - Auto-extract ringFinish & ringSize from purchased SKU/variant
   const orders: any[] = customer.orders?.nodes || [];
   let hasRingOrder = false;
+  let ringFinish: RingFinish | undefined;
+
   for (const ord of orders) {
+    if (ord?.cancelledAt) continue;
     const fin = String(ord?.financialStatus || '').toUpperCase();
-    const isPaid = fin === 'PAID' || fin === 'PARTIALLY_PAID' || fin === 'AUTHORIZED' || fin === '';
+    const isRevoked = fin === 'REFUNDED' || fin === 'VOIDED' || fin === 'EXPIRED';
+    if (isRevoked) continue;
+    const isPaid = fin === 'PAID' || fin === 'PARTIALLY_PAID' || fin === 'AUTHORIZED' || fin === 'PARTIALLY_REFUNDED' || fin === '';
     if (!isPaid) continue;
+
     const items: any[] = ord?.lineItems?.nodes || [];
-    const boughtRing = items.some((it) => matchSkuOrTitle(it, 'AUREL-R1-', 'aurel ring one'));
-    if (boughtRing) {
+    const ringItem = items.find((it) => matchSkuOrTitle(it, 'AUREL-R1-', 'aurel ring one'));
+    if (ringItem) {
       hasRingOrder = true;
-      if (ord.processedAt) {
-        const orderMs = new Date(ord.processedAt).getTime();
-        if (Number.isFinite(orderMs)) {
-          const trialEndMs = orderMs + 90 * 24 * 60 * 60 * 1000;
-          if (!aureliusActive && Date.now() < trialEndMs) {
-            aureliusActive = true;
-            aureliusPlan = 'trial_3m';
-          }
-          if (!aurelCareActive && aurelCarePlan === 'none') {
-            aurelCarePlan = 'legal_2y';
-            aurelCareExpiresAt = new Date(orderMs + 730 * 24 * 60 * 60 * 1000).toISOString();
-          }
+      if (!ringFinish) {
+        ringFinish = inferRingFinishFromItem(ringItem);
+      }
+      if (!ringSize) {
+        ringSize = inferRingSizeFromText(ringItem.variantTitle) ?? inferRingSizeFromText(ringItem.title);
+      }
+
+      // Départ des 3 mois offerts : date de livraison estimée / expédition de la bague si disponible,
+      // sinon date de commande (avec +14j de grâce si la bague n'est pas encore expédiée / en attente Sizing Kit).
+      const fulfillments: any[] = ord?.fulfillments?.nodes || [];
+      const latestFulfillment = fulfillments[fulfillments.length - 1];
+      const deliveryAnchorIso =
+        latestFulfillment?.estimatedDeliveryAt ||
+        latestFulfillment?.createdAt ||
+        ord.processedAt;
+
+      const orderMs = ord.processedAt ? new Date(ord.processedAt).getTime() : NaN;
+      const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
+
+      if (Number.isFinite(anchorMs)) {
+        const notYetShippedGraceMs = fulfillments.length === 0 ? 14 * 24 * 60 * 60 * 1000 : 0;
+        const trialEndMs = anchorMs + notYetShippedGraceMs + 90 * 24 * 60 * 60 * 1000;
+        if (!aureliusActive && Date.now() < trialEndMs) {
+          aureliusActive = true;
+          aureliusPlan = 'trial_3m';
+          aureliusExpiresAt = new Date(trialEndMs).toISOString();
+        }
+        if (!aurelCareActive && aurelCarePlan === 'none') {
+          aurelCarePlan = 'legal_2y';
+          aurelCareExpiresAt = new Date(anchorMs + 730 * 24 * 60 * 60 * 1000).toISOString();
         }
       }
     }
@@ -365,19 +491,40 @@ export async function fetchShopifyCustomerMembership(
     founderNumber,
     founderTotal: 200,
     ringOwner: hasRingOrder,
+    ringFinish,
+    ringSize,
     aureliusActive,
     aureliusPlan,
+    aureliusExpiresAt,
     aurelCareActive,
     aurelCarePlan,
     aurelCareExpiresAt,
     source: 'remote',
+    syncedAt: Date.now(),
   };
 
-  try {
-    localStorage.setItem('aurel_membership_status', JSON.stringify(membership));
-  } catch (_) {}
-
+  saveCachedMembership(membership);
   return { email, firstName, membership };
+}
+
+/**
+ * Revalidation silencieuse des droits Shopify au lancement de l'app (TTL 15 min) :
+ * reflète automatiquement nouveaux abonnements, taille confirmée, résiliations ou remboursements.
+ */
+export async function syncShopifyMembershipIfNeeded(
+  force = false
+): Promise<{ email: string | null; firstName?: string; membership: AccountMembershipStatus } | null> {
+  const session = getShopifySession();
+  if (!session) return null;
+
+  if (!force) {
+    const cached = getCachedMembership();
+    if (cached && cached.source === 'remote' && cached.syncedAt && Date.now() - cached.syncedAt < MEMBERSHIP_CACHE_TTL_MS) {
+      return { email: cached.email, membership: cached };
+    }
+  }
+
+  return fetchShopifyCustomerMembership();
 }
 
 /**
