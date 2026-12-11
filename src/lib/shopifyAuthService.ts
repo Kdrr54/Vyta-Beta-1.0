@@ -395,7 +395,7 @@ export async function fetchShopifyCustomerMembership(
   const rawFounder = customer.founderMetafield?.value ?? customer.metafield?.value;
   if (rawFounder !== undefined && rawFounder !== null && rawFounder !== '') {
     const parsedNum = parseInt(String(rawFounder), 10);
-    if (Number.isFinite(parsedNum) && parsedNum >= 1 && parsedNum <= 200) {
+    if (Number.isFinite(parsedNum) && parsedNum >= 0 && parsedNum <= 200) {
       founderNumber = parsedNum;
     }
   }

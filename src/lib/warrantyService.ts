@@ -47,6 +47,16 @@ const ACCOUNT_EMAIL_KEY = 'aurel_account_email';
 const WARRANTY_API_URL_KEY = 'aurel_warranty_api_url';
 const MEMBERSHIP_CACHE_KEY = 'aurel_membership_status';
 
+export function formatFounderBadge(
+  founderNumber: number | null | undefined,
+  total = 200
+): string | null {
+  if (typeof founderNumber !== 'number' || !Number.isFinite(founderNumber) || founderNumber < 0) {
+    return null;
+  }
+  return `N° ${String(Math.round(founderNumber)).padStart(3, '0')} / ${total}`;
+}
+
 export function getAccountEmail(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -140,7 +150,7 @@ export async function lookupAccountMembership(emailInput?: string | null): Promi
         const careActive = Boolean(payload?.warranty?.active ?? payload?.active);
         const aureliusActive = Boolean(payload?.aurelius?.active ?? payload?.aureliusActive);
         const founderNum =
-          typeof payload?.founderNumber === 'number' && payload.founderNumber >= 1 && payload.founderNumber <= 200
+          typeof payload?.founderNumber === 'number' && payload.founderNumber >= 0 && payload.founderNumber <= 200
             ? Math.round(payload.founderNumber)
             : null;
         const result: AccountMembershipStatus = {
