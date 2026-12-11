@@ -258,6 +258,14 @@ const FULL_CUSTOMER_QUERY = `
             nodes {
               createdAt
               estimatedDeliveryAt
+              fulfillmentLineItems(first: 10) {
+                nodes {
+                  lineItem {
+                    sku
+                    title
+                  }
+                }
+              }
             }
           }
           lineItems(first: 10) {
@@ -444,6 +452,7 @@ export async function fetchShopifyCustomerMembership(
   let hasRingOrder = false;
   let ringFinish: RingFinish | undefined;
   let sizingPending = false;
+  let sizingKitShipped = false;
   let confirmSizeUrl: string | undefined;
 
   for (const ord of orders) {
@@ -485,20 +494,38 @@ export async function fetchShopifyCustomerMembership(
         confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/confirmer-ma-taille${q.toString() ? `?${q.toString()}` : ''}`;
       }
 
-      // Départ des 3 mois offerts : date de livraison estimée / expédition de la bague si disponible,
-      // sinon date de commande (avec +14j de grâce si la bague n'est pas encore expédiée / en attente Sizing Kit).
+      // Départ des 3 mois offerts : UNIQUEMENT depuis l'expédition/livraison de la bague (AUREL-R1-*),
+      // JAMAIS déclenché par le Colis 1 (AUREL-SIZING-KIT).
       const fulfillments: any[] = ord?.fulfillments?.nodes || [];
-      const latestFulfillment = fulfillments[fulfillments.length - 1];
+      const hasLineItemBreakdown = fulfillments.some((f) => Array.isArray(f?.fulfillmentLineItems?.nodes) && f.fulfillmentLineItems.nodes.length > 0);
+      const ringFulfillments = fulfillments.filter((f) => {
+        const fli: any[] = f?.fulfillmentLineItems?.nodes || [];
+        if (fli.length > 0) {
+          return fli.some((n) => matchSkuOrTitle(n?.lineItem || {}, 'AUREL-R1-', 'aurel ring one'));
+        }
+        // Fallback si un ancien fulfillment n'expose pas fulfillmentLineItems et qu'aucun Sizing Kit n'est dans la commande
+        const hasKitLine = items.some((it) => matchSkuOrTitle(it, 'AUREL-SIZING-KIT', 'sizing kit'));
+        return !hasLineItemBreakdown && !hasKitLine;
+      });
+      const kitFulfilled = fulfillments.some((f) => {
+        const fli: any[] = f?.fulfillmentLineItems?.nodes || [];
+        return fli.some((n) => matchSkuOrTitle(n?.lineItem || {}, 'AUREL-SIZING-KIT', 'sizing kit'));
+      });
+      if (kitFulfilled && ringFulfillments.length === 0) {
+        sizingKitShipped = true;
+      }
+
+      const latestRingFulfillment = ringFulfillments[ringFulfillments.length - 1];
       const deliveryAnchorIso =
-        latestFulfillment?.estimatedDeliveryAt ||
-        latestFulfillment?.createdAt ||
+        latestRingFulfillment?.estimatedDeliveryAt ||
+        latestRingFulfillment?.createdAt ||
         ord.processedAt;
 
       const orderMs = ord.processedAt ? new Date(ord.processedAt).getTime() : NaN;
       const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
       if (Number.isFinite(anchorMs)) {
-        const notYetShippedGraceMs = fulfillments.length === 0 ? 14 * 24 * 60 * 60 * 1000 : 0;
+        const notYetShippedGraceMs = ringFulfillments.length === 0 ? 21 * 24 * 60 * 60 * 1000 : 0;
         const trialEndMs = anchorMs + notYetShippedGraceMs + 90 * 24 * 60 * 60 * 1000;
         if (!aureliusActive && Date.now() < trialEndMs) {
           aureliusActive = true;
@@ -521,6 +548,7 @@ export async function fetchShopifyCustomerMembership(
     ringFinish,
     ringSize,
     sizingPending,
+    sizingKitShipped,
     confirmSizeUrl,
     aureliusActive,
     aureliusPlan,
