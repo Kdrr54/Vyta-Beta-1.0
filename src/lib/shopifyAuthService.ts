@@ -8,7 +8,7 @@ import {
   setAccountEmail,
 } from './warrantyService';
 
-export const SHOPIFY_STORE_URL = 'https://aurellabs.myshopify.com';
+export const SHOPIFY_STORE_URL = 'https://aurelring.com';
 export const SHOPIFY_SHOP_ID = '110655504714';
 export const SHOPIFY_CLIENT_ID = '457fdc8a-7e58-4036-ba59-4192ad5223d4';
 export const SHOPIFY_CALLBACK_SCHEME = `shop.${SHOPIFY_SHOP_ID}.app`;
