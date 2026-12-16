@@ -225,51 +225,6 @@ const AppInner: React.FC = () => {
             </div>
           )}
         </Suspense>
-
-        {/* Signature Aurel tout en bas des écrans défilables */}
-        {!isLiveRunningViewOpen && tab !== 'nutrition' && (
-          <div
-            aria-label="Aurel"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              padding: '22px 16px 26px',
-              opacity: 0.55,
-              pointerEvents: 'none',
-            }}
-          >
-            <img
-              src="/apple-touch-icon.png"
-              alt="Aurel"
-              width={44}
-              height={44}
-              loading="lazy"
-              decoding="async"
-              style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '12px',
-                objectFit: 'cover',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                transform: 'translateZ(0)',
-              }}
-            />
-            <span
-              style={{
-                fontSize: '10px',
-                fontWeight: 600,
-                letterSpacing: '0.26em',
-                textTransform: 'uppercase',
-                color: 'rgba(255, 255, 255, 0.55)',
-              }}
-            >
-              AUREL
-            </span>
-          </div>
-        )}
       </IPhoneFrame>
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useModalAnimation } from '../hooks/useModalAnimation';
 import {
   generateStoryDataUrl,
+  getAurelLogoDataUrl,
   getRunTrajectorySvgPath,
   StoryData,
   StoryTemplateVariant,
@@ -28,6 +29,15 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
   const [dataUrl, setDataUrl] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [logoWhite, setLogoWhite] = useState<string | null>(null);
+  const [logoBlack, setLogoBlack] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    getAurelLogoDataUrl('white').then((u) => { if (alive && u) setLogoWhite(u); });
+    getAurelLogoDataUrl('black').then((u) => { if (alive && u) setLogoBlack(u); });
+    return () => { alive = false; };
+  }, []);
 
   const distStat = data.stats[0] || { label: 'Distance', value: '4.15', unit: 'km' };
   const paceStat = data.stats[1] || { label: 'Pace', value: '5:09', unit: '/km' };
@@ -353,18 +363,26 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
             </div>
           )}
 
-          {/* Bottom Geometric Wordmark */}
-          <div
-            style={{
-              fontSize: '17px',
-              fontWeight: 900,
-              color: '#FFFFFF',
-              letterSpacing: '0.14em',
-              fontFamily: 'var(--font-display), -apple-system, BlinkMacSystemFont, sans-serif',
-            }}
-          >
-            AUREL
-          </div>
+          {/* Bottom Real Aurel Logo */}
+          {logoWhite ? (
+            <img
+              src={logoWhite}
+              alt="Aurel Labs"
+              style={{ height: '30px', width: 'auto', objectFit: 'contain', display: 'block' }}
+            />
+          ) : (
+            <div
+              style={{
+                fontSize: '17px',
+                fontWeight: 900,
+                color: '#FFFFFF',
+                letterSpacing: '0.14em',
+                fontFamily: 'var(--font-display), -apple-system, BlinkMacSystemFont, sans-serif',
+              }}
+            >
+              AUREL
+            </div>
+          )}
         </div>
       );
     }
@@ -491,16 +509,18 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
                 </span>
               </div>
             </div>
-            <div
-              style={{
-                textAlign: 'center',
-                fontSize: '11px',
-                fontWeight: 900,
-                letterSpacing: '0.16em',
-                color: '#FFFFFF',
-              }}
-            >
-              AUREL
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              {logoWhite ? (
+                <img
+                  src={logoWhite}
+                  alt="Aurel Labs"
+                  style={{ height: '24px', width: 'auto', objectFit: 'contain', display: 'block' }}
+                />
+              ) : (
+                <span style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.16em', color: '#FFFFFF' }}>
+                  AUREL
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -582,9 +602,17 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
           )
         )}
 
-        <div style={{ fontSize: '17px', fontWeight: 900, color: fg, letterSpacing: '0.14em' }}>
-          AUREL
-        </div>
+        {(isLight ? logoBlack : logoWhite) ? (
+          <img
+            src={(isLight ? logoBlack : logoWhite)!}
+            alt="Aurel Labs"
+            style={{ height: '30px', width: 'auto', objectFit: 'contain', display: 'block' }}
+          />
+        ) : (
+          <div style={{ fontSize: '17px', fontWeight: 900, color: fg, letterSpacing: '0.14em' }}>
+            AUREL
+          </div>
+        )}
       </div>
     );
   };

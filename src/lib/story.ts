@@ -205,6 +205,104 @@ export function getRunTrajectorySvgPath(
     .join(' ');
 }
 
+const aurelLogoCanvasCache: Partial<Record<'white' | 'black', HTMLCanvasElement>> = {};
+const aurelLogoUrlCache: Partial<Record<'white' | 'black', string>> = {};
+
+/**
+ * Charge le vrai logo Aurel Labs (/apple-touch-icon.png), supprime le fond noir
+ * par luminance (100 % transparent), recadre au plus juste et met en cache.
+ */
+async function loadCutoutAurelLogo(color: 'white' | 'black' = 'white'): Promise<HTMLCanvasElement | null> {
+  if (typeof document === 'undefined') return null;
+  if (aurelLogoCanvasCache[color]) return aurelLogoCanvasCache[color]!;
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = '/apple-touch-icon.png';
+    });
+
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return null;
+
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = w;
+    srcCanvas.height = h;
+    const sctx = srcCanvas.getContext('2d');
+    if (!sctx) return null;
+    sctx.drawImage(img, 0, 0, w, h);
+
+    const imgData = sctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const rgb = color === 'white' ? [255, 255, 255] : [12, 12, 14];
+
+    let minX = w;
+    let minY = h;
+    let maxX = 0;
+    let maxY = 0;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const lum = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+        const alpha = lum < 26 ? 0 : Math.min(255, Math.round(((lum - 26) / 210) * 255));
+        d[idx] = rgb[0];
+        d[idx + 1] = rgb[1];
+        d[idx + 2] = rgb[2];
+        d[idx + 3] = alpha;
+        if (alpha > 20) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    sctx.putImageData(imgData, 0, 0);
+
+    if (maxX <= minX || maxY <= minY) return null;
+
+    const pad = 4;
+    const cx = Math.max(0, minX - pad);
+    const cy = Math.max(0, minY - pad);
+    const cw = Math.min(w - cx, maxX - minX + 1 + pad * 2);
+    const ch = Math.min(h - cy, maxY - minY + 1 + pad * 2);
+
+    const out = document.createElement('canvas');
+    out.width = cw;
+    out.height = ch;
+    const octx = out.getContext('2d');
+    if (!octx) return null;
+    octx.drawImage(srcCanvas, cx, cy, cw, ch, 0, 0, cw, ch);
+
+    aurelLogoCanvasCache[color] = out;
+    try {
+      aurelLogoUrlCache[color] = out.toDataURL('image/png');
+    } catch (_) {}
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAurelLogoDataUrl(color: 'white' | 'black' = 'white'): Promise<string | null> {
+  if (aurelLogoUrlCache[color]) return aurelLogoUrlCache[color]!;
+  const c = await loadCutoutAurelLogo(color);
+  if (!c) return null;
+  if (!aurelLogoUrlCache[color]) {
+    try {
+      aurelLogoUrlCache[color] = c.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+  return aurelLogoUrlCache[color] || null;
+}
+
 /**
  * Génère l'image PNG haute définition (1080x1920) en thème Noir & Blanc.
  */
@@ -212,7 +310,7 @@ export function generateStoryDataUrl(
   data: StoryData,
   variant: StoryTemplateVariant = 'transparent'
 ): Promise<string> {
-  return new Promise((resolve) => {
+  return new Promise(async (resolve) => {
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
     canvas.height = 1920;
@@ -441,11 +539,18 @@ export function generateStoryDataUrl(
         }
       }
 
-      // 5. Logo AUREL en bas
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 60px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
-      ctx.letterSpacing = '6px';
-      ctx.fillText('AUREL', 540, 1620);
+      // 5. Vrai logo AUREL Labs détouré en bas
+      const logoCanvas = await loadCutoutAurelLogo('white');
+      if (logoCanvas) {
+        const targetH = 112;
+        const targetW = (logoCanvas.width / logoCanvas.height) * targetH;
+        ctx.drawImage(logoCanvas, 540 - targetW / 2, 1555, targetW, targetH);
+      } else {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 60px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        ctx.letterSpacing = '6px';
+        ctx.fillText('AUREL', 540, 1620);
+      }
 
       resolve(canvas.toDataURL('image/png'));
       return;
@@ -510,11 +615,18 @@ export function generateStoryDataUrl(
       ctx.fillText(`${paceStat.value} ${paceStat.unit || ''}`, 440, 1595);
       ctx.fillText(`${timeStat.value}`, 760, 1595);
 
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 52px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
-      ctx.letterSpacing = '6px';
-      ctx.fillText('AUREL', 540, 1775);
+      const satLogo = await loadCutoutAurelLogo('white');
+      if (satLogo) {
+        const targetH = 96;
+        const targetW = (satLogo.width / satLogo.height) * targetH;
+        ctx.drawImage(satLogo, 540 - targetW / 2, 1715, targetW, targetH);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 52px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        ctx.letterSpacing = '6px';
+        ctx.fillText('AUREL', 540, 1775);
+      }
 
       resolve(canvas.toDataURL('image/png'));
       return;
@@ -571,10 +683,17 @@ export function generateStoryDataUrl(
       }
     }
 
-    ctx.fillStyle = fgPrimary;
-    ctx.font = '900 60px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
-    ctx.letterSpacing = '6px';
-    ctx.fillText('AUREL', 540, 1620);
+    const cardLogo = await loadCutoutAurelLogo(isLightCard ? 'black' : 'white');
+    if (cardLogo) {
+      const targetH = 112;
+      const targetW = (cardLogo.width / cardLogo.height) * targetH;
+      ctx.drawImage(cardLogo, 540 - targetW / 2, 1555, targetW, targetH);
+    } else {
+      ctx.fillStyle = fgPrimary;
+      ctx.font = '900 60px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      ctx.letterSpacing = '6px';
+      ctx.fillText('AUREL', 540, 1620);
+    }
 
     resolve(canvas.toDataURL('image/png'));
   });
