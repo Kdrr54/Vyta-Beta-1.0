@@ -95,10 +95,16 @@ const AppInner: React.FC = () => {
   }, [tab]);
 
   // Verrouillage universel du scroll d'arrière-plan dès qu'une modale (.modal-backdrop) est ouverte
+  // Optimisé : ne touche jamais aux styles du scroller tant que l'état modal n'a pas réellement changé (zéro lag au scroll iOS)
   React.useEffect(() => {
     if (typeof document === 'undefined') return;
-    const syncScrollLock = () => {
+    let lastHasModal: boolean | null = null;
+    let rafId: number | null = null;
+    const applyScrollLock = () => {
+      rafId = null;
       const hasModal = Boolean(document.querySelector('.modal-backdrop'));
+      if (hasModal === lastHasModal) return;
+      lastHasModal = hasModal;
       const scroller = document.querySelector('.app-scroll-container') as HTMLElement | null;
       if (scroller) {
         scroller.style.overflowY = hasModal ? 'hidden' : '';
@@ -108,13 +114,18 @@ const AppInner: React.FC = () => {
       document.body.style.overflow = hasModal ? 'hidden' : '';
       document.documentElement.style.overflow = hasModal ? 'hidden' : '';
     };
-    syncScrollLock();
-    const observer = new MutationObserver(syncScrollLock);
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(applyScrollLock);
+    };
+    applyScrollLock();
+    const observer = new MutationObserver(scheduleSync);
     observer.observe(document.body, { childList: true, subtree: true });
     const uninstallSheetDrag = installGlobalModalSheetDrag();
     return () => {
       uninstallSheetDrag();
       observer.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       const scroller = document.querySelector('.app-scroll-container') as HTMLElement | null;
       if (scroller) {
         scroller.style.overflowY = '';
@@ -214,6 +225,51 @@ const AppInner: React.FC = () => {
             </div>
           )}
         </Suspense>
+
+        {/* Signature Aurel tout en bas des écrans défilables */}
+        {!isLiveRunningViewOpen && tab !== 'nutrition' && (
+          <div
+            aria-label="Aurel"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '22px 16px 26px',
+              opacity: 0.55,
+              pointerEvents: 'none',
+            }}
+          >
+            <img
+              src="/apple-touch-icon.png"
+              alt="Aurel"
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '12px',
+                objectFit: 'cover',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                transform: 'translateZ(0)',
+              }}
+            />
+            <span
+              style={{
+                fontSize: '10px',
+                fontWeight: 600,
+                letterSpacing: '0.26em',
+                textTransform: 'uppercase',
+                color: 'rgba(255, 255, 255, 0.55)',
+              }}
+            >
+              AUREL
+            </span>
+          </div>
+        )}
       </IPhoneFrame>
     </div>
   );

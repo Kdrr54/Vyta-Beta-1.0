@@ -929,15 +929,31 @@ export const FitScreen: React.FC = () => {
     runStartTimeRef.current = 0;
   };
 
+  const downsampleArray = <T,>(arr: T[], maxPoints: number): T[] => {
+    if (arr.length <= maxPoints) return arr;
+    const step = (arr.length - 1) / (maxPoints - 1);
+    const out: T[] = [];
+    for (let i = 0; i < maxPoints; i++) {
+      out.push(arr[Math.round(i * step)]);
+    }
+    return out;
+  };
+
   const saveCurrentRunToTrajets = () => {
-    const finalDist = Math.round(runDistanceKm * 100) / 100;
-    const finalDur = runDurationSec;
+    const liveDist = Math.max(runDistanceKm, runDistanceKmRef.current || 0);
+    const finalDist = Math.round(liveDist * 100) / 100;
+    const liveElapsed =
+      runState === 'running' && runStartTimeRef.current > 0
+        ? Math.floor(accumulatedDurRef.current + (Date.now() - runStartTimeRef.current) / 1000)
+        : Math.max(runDurationSec, Math.floor(accumulatedDurRef.current || 0));
+    const finalDur = Math.max(runDurationSec, liveElapsed);
     const finalHr = liveHr > 40 ? liveHr : 0;
     const isTreadmill = runMode === 'treadmill';
     const cleanedGps = !isTreadmill ? sanitizeRouteGpsPoints(realGpsPoints) : [];
     const effectivePoints = !isTreadmill && cleanedGps && cleanedGps.length >= 2 ? cleanedGps : realGpsPoints;
     const hasGps = !isTreadmill && effectivePoints && effectivePoints.length >= 2 && finalDist >= 0.05;
-    const pathInfo = hasGps ? convertGpsPointsToSvgPath(effectivePoints) : null;
+    const compactGps = hasGps ? downsampleArray(effectivePoints, 350) : effectivePoints;
+    const pathInfo = hasGps ? convertGpsPointsToSvgPath(compactGps) : null;
     const now = new Date();
 
     const newRoute: StoredRoute = {
@@ -954,12 +970,25 @@ export const FitScreen: React.FC = () => {
       avgHr: finalHr,
       dateStr: `Aujourd'hui · ${now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`,
       pointsSvgPath: pathInfo ? pathInfo.pathD : '',
-      realGpsPoints: isTreadmill ? undefined : (hasGps ? effectivePoints : (effectivePoints.length === 1 ? [effectivePoints[0]] : (userPosition ? [userPosition] : undefined))),
+      realGpsPoints: isTreadmill ? undefined : (hasGps ? compactGps : (effectivePoints.length === 1 ? [effectivePoints[0]] : (userPosition ? [userPosition] : undefined))),
       progress: 1,
-      telemetryHistory: telemetryHistory.length > 0 ? [...telemetryHistory] : undefined,
+      telemetryHistory: telemetryHistory.length > 0 ? downsampleArray(telemetryHistory, 180) : undefined,
       isIndoor: isTreadmill,
     };
-    setStoredRoutes((prev) => [newRoute, ...prev]);
+    setStoredRoutes((prev) => {
+      const next = [newRoute, ...prev];
+      try {
+        localStorage.setItem('vyta_stored_routes', JSON.stringify(next));
+      } catch (_) {
+        // Quota fallback: strip heavy telemetry from older routes so the new run always saves
+        try {
+          const trimmed = next.map((r, i) => (i > 2 ? { ...r, telemetryHistory: undefined } : r));
+          localStorage.setItem('vyta_stored_routes', JSON.stringify(trimmed));
+        } catch (_) {}
+      }
+      return next;
+    });
+    setRouteFilter('all');
     setSubTab('run');
   };
 

@@ -89,12 +89,43 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
     setTimeout(() => setToastMsg(null), 2200);
   };
 
-  const handleSaveImage = () => {
+  const dataUrlToBlob = (url: string): Blob => {
+    const parts = url.split(',');
+    const mimeMatch = parts[0]?.match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const bstr = atob(parts[1] || '');
+    const u8 = new Uint8Array(bstr.length);
+    for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  };
+
+  const handleSaveImage = async () => {
     if (!dataUrl) return;
     const variant = SLIDE_VARIANTS[activeSlide] || 'transparent';
+    const filename = `aurel-${data.mode}-${variant}-${Date.now()}.png`;
+    try {
+      const blob = dataUrlToBlob(dataUrl);
+      const file = new File([blob], filename, { type: 'image/png' });
+      // Sur iOS WKWebView, <a download> est ignoré : navigator.share({ files }) ouvre la feuille native iOS ("Enregistrer l'image" dans Photos).
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          files: [file],
+          title: data.title || 'Aurel Activity',
+        });
+        triggerToast('Image prête dans Photos');
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `aurel-${data.mode}-${variant}-${Date.now()}.png`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -104,8 +135,7 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
   const handleCopyToClipboard = async () => {
     if (!dataUrl) return;
     try {
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
+      const blob = dataUrlToBlob(dataUrl);
       if (navigator.clipboard && 'write' in navigator.clipboard && typeof ClipboardItem !== 'undefined') {
         await navigator.clipboard.write([
           new ClipboardItem({
@@ -114,10 +144,10 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
         ]);
         triggerToast('Sticker copié dans le presse-papiers !');
       } else {
-        handleSaveImage();
+        await handleSaveImage();
       }
     } catch {
-      handleSaveImage();
+      await handleSaveImage();
     }
   };
 
@@ -134,8 +164,7 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
     if (!dataUrl) return;
     try {
       if (navigator.share) {
-        const res = await fetch(dataUrl);
-        const blob = await res.blob();
+        const blob = dataUrlToBlob(dataUrl);
         const file = new File([blob], 'aurel-activity.png', { type: 'image/png' });
         await navigator.share({
           title: 'Aurel Activity',
@@ -143,7 +172,7 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
           files: [file],
         });
       } else {
-        handleSaveImage();
+        await handleSaveImage();
       }
     } catch {
       // Ignored

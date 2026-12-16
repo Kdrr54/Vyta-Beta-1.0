@@ -69,7 +69,7 @@ select {
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  will-change: scroll-position;
+  transform: translateZ(0);
   scrollbar-width: none;
   padding-top: 0;
   padding-bottom: calc(max(24px, env(safe-area-inset-bottom)) + 88px);
