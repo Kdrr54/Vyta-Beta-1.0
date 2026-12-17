@@ -273,7 +273,11 @@ class QRingBleService {
   private isApplyingSensorConfig = false;
   private activeSensorConfigPromise: Promise<boolean> | null = null;
   private lastIntervalFixAt = 0;
-  private lastSecondaryFixAt = 0;
+  private lastSecondaryFixAt: Record<'spo2' | 'hrv' | 'stress', number> = {
+    spo2: 0,
+    hrv: 0,
+    stress: 0,
+  };
 
   // Official QCBandSDK v1.0.0 (260918) serial command queue & device register metadata
   private sdkSerialChain: Promise<any> = Promise.resolve();
@@ -4250,8 +4254,9 @@ class QRingBleService {
         const expectedOn = (isSpo2 || isHrv)
           ? (isActiveMode && this.isNightSleepSensorWindow())
           : false;
-        if (isEnabled !== expectedOn && Date.now() - this.lastSecondaryFixAt > 5000) {
-          this.lastSecondaryFixAt = Date.now();
+        const sensorKey: 'spo2' | 'hrv' | 'stress' = isSpo2 ? 'spo2' : isHrv ? 'hrv' : 'stress';
+        if (isEnabled !== expectedOn && Date.now() - this.lastSecondaryFixAt[sensorKey] > 5000) {
+          this.lastSecondaryFixAt[sensorKey] = Date.now();
           console.warn(`[Aurel BLE] ${sensorName} mismatch (ring=${isEnabled ? 'ON' : 'OFF'}, expected=${expectedOn ? 'ON' : 'OFF'}). Enforcing QCBandSDK...`);
           if (isStress) {
             const minS = Math.max(1, this.stressMinInterval || 5);
