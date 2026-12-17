@@ -7,6 +7,11 @@ import { RingFinish } from '../types';
 import { qringBle, BleLogEntry, RingMeasureEvent, RingHardwareConfigStatus } from '../lib/qringBleService';
 import { checkWarrantyForEmail, getAccountEmail, setAccountEmail } from '../lib/warrantyService';
 import {
+  getBatteryTrackerStats,
+  resetBatteryTracker,
+  formatBatteryElapsed,
+} from '../lib/batteryTracker';
+import {
   X,
   Battery,
   User,
@@ -111,6 +116,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       clearInterval(t);
     };
   }, [showBleLogs]);
+
+  const [batteryTrackerTick, setBatteryTrackerTick] = useState<number>(0);
+  useEffect(() => {
+    const iv = setInterval(() => setBatteryTrackerTick((n) => n + 1), 30000);
+    return () => clearInterval(iv);
+  }, []);
 
   const isConnected = Boolean(ring.isConnected);
   const isAurelCareActive = ring.aurelCareActive === true;
@@ -840,6 +851,164 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   );
                 })()}
               </div>
+
+              {/* 2b. [TEMPORAIRE] Suivi Autonomie Batterie Réelle */}
+              {(() => {
+                void batteryTrackerTick;
+                const stats = getBatteryTrackerStats(isConnected ? ring.batteryRing : undefined);
+                const startDateStr = stats
+                  ? new Date(stats.startedAt).toLocaleString('fr-FR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '--';
+                return (
+                  <div
+                    style={{
+                      padding: '15px 16px',
+                      borderRadius: '20px',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid rgba(48, 209, 88, 0.22)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '11px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Battery size={14} color="#30D158" />
+                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#FAF7F2' }}>
+                          {isEn ? 'Battery Lab (Temp)' : 'Suivi Batterie (Test)'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic();
+                          resetBatteryTracker(isConnected && ring.batteryRing > 0 ? ring.batteryRing : 100);
+                          setBatteryTrackerTick((n) => n + 1);
+                        }}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '999px',
+                          background: 'rgba(255, 255, 255, 0.07)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)',
+                          color: '#FAF7F2',
+                          fontSize: '10.5px',
+                          fontWeight: 600,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <RotateCcw size={11} />
+                        <span>Reset</span>
+                      </button>
+                    </div>
+
+                    {!stats ? (
+                      <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.55)', lineHeight: 1.45 }}>
+                        Connecte ta bague ou clique sur <strong>Reset</strong> pour lancer le chrono d’autonomie réelle.
+                      </div>
+                    ) : (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                          <div
+                            style={{
+                              padding: '9px 10px',
+                              borderRadius: '12px',
+                              background: 'rgba(255, 255, 255, 0.03)',
+                              border: '1px solid rgba(255, 255, 255, 0.06)',
+                            }}
+                          >
+                            <div style={{ fontSize: '9.5px', color: 'rgba(250, 247, 242, 0.5)' }}>Écoulé</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
+                              {formatBatteryElapsed(stats.elapsedMs)}
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              padding: '9px 10px',
+                              borderRadius: '12px',
+                              background: 'rgba(255, 255, 255, 0.03)',
+                              border: '1px solid rgba(255, 255, 255, 0.06)',
+                            }}
+                          >
+                            <div style={{ fontSize: '9.5px', color: 'rgba(250, 247, 242, 0.5)' }}>Perte</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
+                              -{stats.dropPct}%{stats.pctPerHour !== null ? ` · ${stats.pctPerHour}/h` : ''}
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              padding: '9px 10px',
+                              borderRadius: '12px',
+                              background: 'rgba(48, 209, 88, 0.08)',
+                              border: '1px solid rgba(48, 209, 88, 0.22)',
+                            }}
+                          >
+                            <div style={{ fontSize: '9.5px', color: 'rgba(250, 247, 242, 0.6)' }}>Est. réelle</div>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#30D158', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
+                              {stats.estTotalDays !== null ? `~${stats.estTotalDays} j` : '--'}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.5)', fontFamily: 'var(--font-mono)' }}>
+                          Départ : {startDateStr} ({stats.startPct}%) → Maintenant : {stats.currentPct}%
+                        </div>
+
+                        {stats.samples.length > 0 && (
+                          <div
+                            style={{
+                              maxHeight: '112px',
+                              overflowY: 'auto',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px',
+                              padding: '8px 10px',
+                              borderRadius: '12px',
+                              background: 'rgba(0, 0, 0, 0.35)',
+                              border: '1px solid rgba(255, 255, 255, 0.06)',
+                            }}
+                          >
+                            {stats.samples.slice(0, 25).map((s, idx) => (
+                              <div
+                                key={`${s.ts}-${idx}`}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  fontSize: '10.5px',
+                                  fontFamily: 'var(--font-mono)',
+                                  color: idx === 0 ? '#FAF7F2' : 'rgba(250, 247, 242, 0.6)',
+                                }}
+                              >
+                                <span>
+                                  {new Date(s.ts).toLocaleString('fr-FR', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                                <span style={{ fontWeight: 700, color: s.charging ? '#30D158' : undefined }}>
+                                  {s.pct}%{s.charging ? ' ⚡' : ''}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* 3. Diagnostics & Calibrage de Port */}
               <div

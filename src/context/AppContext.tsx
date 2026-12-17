@@ -9,6 +9,7 @@ import { qringBle, BleRingData } from '../lib/qringBleService';
 import { buildSleepSummary } from '../lib/sleepAlgorithm';
 import { computeImmunityAnomaly } from '../lib/immunityRadar';
 import { detectDaytimeNaps, mergeDayNaps, dismissAutoNap } from '../lib/napDetector';
+import { recordBatterySample } from '../lib/batteryTracker';
 
 function dateKeyForDaysAgo(daysAgo: number): string {
   const d = new Date();
@@ -1460,6 +1461,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const prevPct = prevBatteryRef.current;
     prevBatteryRef.current = pct;
     if (pct <= 0) return;
+
+    // Suivi temporaire d'autonomie réelle (journal horodaté)
+    recordBatterySample(pct, Boolean(ring.isCharging));
 
     const isEn = language === 'en';
     try {
