@@ -76,11 +76,12 @@ export function recordBatterySample(pctInput: number, isCharging: boolean): Batt
   const now = Date.now();
   const existing = loadBatteryTracker();
 
-  // Premier démarrage ou détection d'une nouvelle charge complète (retour à 100% après avoir été <= 96%, ou débranchement à 99-100%)
-  const reachedFullAfterDrain = existing && pct >= 99 && existing.lastPct <= 96;
-  const unpluggedFull = existing && existing.wasCharging && !isCharging && pct >= 99;
+  // Premier démarrage ou débranchement du chargeur :
+  // On cale TOUJOURS le chrono sur le vrai % hors chargeur (le socle surestime souvent à 99-100% ⚡).
+  const reachedFullAfterDrain = existing && !isCharging && pct >= 99 && existing.lastPct <= 96;
+  const unpluggedNow = existing && existing.wasCharging && !isCharging;
 
-  if (!existing || reachedFullAfterDrain || unpluggedFull) {
+  if (!existing || reachedFullAfterDrain || unpluggedNow) {
     const fresh: BatteryTrackerState = {
       startedAt: now,
       startPct: pct,

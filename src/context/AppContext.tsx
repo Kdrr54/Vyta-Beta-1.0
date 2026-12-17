@@ -109,8 +109,8 @@ interface AppContextType {
   openModal: (modal: 'settings' | 'healthkit' | 'notifications' | 'pairing' | 'general_state' | 'find_my' | 'prism' | 'nap' | 'calai', extraPreset?: 'power' | 'restful' | 'cycle') => void;
   closeModal: () => void;
   initialNapPreset: 'power' | 'restful' | 'cycle';
-  metricDetail: 'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose' | null;
-  openMetricDetail: (metric: 'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose') => void;
+  metricDetail: 'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose' | 'immunity' | null;
+  openMetricDetail: (metric: 'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose' | 'immunity') => void;
   closeMetricDetail: () => void;
   storyData: any | null;
   openStory: (data: any) => void;
@@ -200,7 +200,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
   const [modal, setModal] = useState<'settings' | 'healthkit' | 'notifications' | 'pairing' | 'general_state' | 'find_my' | 'prism' | 'nap' | 'calai' | null>(initialModal as any);
   const [initialNapPreset, setInitialNapPreset] = useState<'power' | 'restful' | 'cycle'>('power');
-  const [metricDetail, setMetricDetail] = useState<'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose' | null>(initialMetric);
+  const [metricDetail, setMetricDetail] = useState<'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose' | 'immunity' | null>(initialMetric as any);
   const [storyData, setStoryData] = useState<any | null>(initialStory);
   const [ring, setRing] = useState<RingDevice>(() => {
     if (typeof window !== 'undefined') {
@@ -1379,7 +1379,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setModal(m);
   }, []);
   const closeModal = useCallback(() => setModal(null), []);
-  const openMetricDetail = useCallback((m: 'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose') => setMetricDetail(m), []);
+  const openMetricDetail = useCallback((m: 'bpm' | 'hrv' | 'temp' | 'spo2' | 'resp' | 'stress' | 'bp' | 'glucose' | 'immunity') => setMetricDetail(m), []);
   const closeMetricDetail = useCallback(() => setMetricDetail(null), []);
   const openStory = useCallback((data: any) => setStoryData(data), []);
   const closeStory = useCallback(() => setStoryData(null), []);

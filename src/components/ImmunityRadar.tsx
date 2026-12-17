@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useApp } from '../context/AppContext';
-import { Sparkles, ShieldCheck, Clock, X } from 'lucide-react';
+import { Sparkles, ShieldCheck, Clock } from 'lucide-react';
 import { evaluateDailyImmunity, IMMUNITY_MIN_DAY_SAMPLES } from '../lib/immunityRadar';
 
 interface ImmunityRadarProps {
@@ -11,8 +11,7 @@ interface ImmunityRadarProps {
 }
 
 export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = false, hasTemp = false, compact = false }) => {
-  const { t, isFirstLaunch, cardThemeMode, language, weekData, selectedDay } = useApp();
-  const [showDetail, setShowDetail] = useState(false);
+  const { t, isFirstLaunch, cardThemeMode, language, weekData, selectedDay, openMetricDetail } = useApp();
   const isMono = cardThemeMode === 'monochrome';
   const isEn = language === 'en';
 
@@ -88,8 +87,7 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
           : (isMono
             ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
             : 'radial-gradient(ellipse at 50% 115%, rgba(52, 211, 153, 0.25) 0%, rgba(16, 185, 129, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)'),
-        backdropFilter: 'blur(26px)',
-        WebkitBackdropFilter: 'blur(26px)',
+        // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
         borderTop: '1px solid rgba(255, 248, 240, 0.16)',
         borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
         borderRight: '1px solid rgba(255, 248, 240, 0.12)',
@@ -288,7 +286,7 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
     <>
       <div
         className={`aurel-bento-card ${!hasAnomaly && isMono ? 'aurel-bento-mono' : ''}`}
-        onClick={() => setShowDetail(true)}
+        onClick={() => openMetricDetail('immunity')}
         role="button"
         tabIndex={0}
         title={isEn ? 'Open Immunity Radar details' : "Ouvrir le détail du Radar d'Immunité"}
@@ -307,8 +305,6 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
             : (isMono
               ? '#050506'
               : 'radial-gradient(ellipse at 50% 105%, rgba(52, 211, 153, 0.34) 0%, rgba(16, 185, 129, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'),
-          backdropFilter: 'blur(26px)',
-          WebkitBackdropFilter: 'blur(26px)',
           borderTop: '1px solid rgba(255, 248, 240, 0.16)',
           borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
           borderRight: '1px solid rgba(255, 248, 240, 0.12)',
@@ -386,53 +382,6 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
           </div>
         </div>
       </div>
-
-      {showDetail && (
-        <div
-          onClick={() => setShowDetail(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1200,
-            background: 'rgba(0, 0, 0, 0.78)',
-            backdropFilter: 'blur(14px)',
-            WebkitBackdropFilter: 'blur(14px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: '420px', position: 'relative' }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowDetail(false)}
-              aria-label={isEn ? 'Close' : 'Fermer'}
-              style={{
-                position: 'absolute',
-                top: '-44px',
-                right: '0',
-                width: '34px',
-                height: '34px',
-                borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.12)',
-                border: '1px solid rgba(255, 255, 255, 0.18)',
-                color: '#FAF7F2',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
-            >
-              <X size={16} />
-            </button>
-            {fullCard}
-          </div>
-        </div>
-      )}
     </>
   );
 };

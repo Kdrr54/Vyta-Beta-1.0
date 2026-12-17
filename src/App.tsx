@@ -14,6 +14,7 @@ const FitScreen = lazy(() => import('./components/FitScreen').then((m) => ({ def
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const StoryModal = lazy(() => import('./components/StoryModal').then((m) => ({ default: m.StoryModal })));
 const MetricDetailModal = lazy(() => import('./components/MetricDetailModal').then((m) => ({ default: m.MetricDetailModal })));
+const ImmunityRadarModal = lazy(() => import('./components/ImmunityRadarModal').then((m) => ({ default: m.ImmunityRadarModal })));
 const TestDateModal = lazy(() => import('./components/TestDateModal').then((m) => ({ default: m.TestDateModal })));
 const HealthKitSyncModal = lazy(() => import('./components/HealthKitSyncModal').then((m) => ({ default: m.HealthKitSyncModal })));
 const NotificationCenterModal = lazy(() => import('./components/NotificationCenterModal').then((m) => ({ default: m.NotificationCenterModal })));
@@ -185,7 +186,8 @@ const AppInner: React.FC = () => {
               {modal === 'general_state' && <GeneralStateModal onClose={closeModal} />}
               {modal === 'nap' && <NapModal onClose={closeModal} />}
               {storyData && <StoryModal data={storyData} onClose={closeStory} />}
-              {metricDetail && <MetricDetailModal metricId={metricDetail} onClose={closeMetricDetail} />}
+              {metricDetail === 'immunity' && <ImmunityRadarModal onClose={closeMetricDetail} />}
+              {metricDetail && metricDetail !== 'immunity' && <MetricDetailModal metricId={metricDetail} onClose={closeMetricDetail} />}
               {isDateModalOpen && <TestDateModal onClose={() => setIsDateModalOpen(false)} />}
             </Suspense>
           </>
