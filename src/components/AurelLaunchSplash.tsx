@@ -58,7 +58,7 @@ export const AurelLaunchSplash: React.FC<AurelLaunchSplashProps> = ({ onDone }) 
     >
       <GlassIconReveal
         logo={AUREL_LOGO_SRC}
-        label="Aurel Labs"
+        label="Aurel"
         look="dark"
         background="#000000"
         plateColor="#050505"

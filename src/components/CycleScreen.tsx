@@ -634,8 +634,8 @@ export const CycleScreen: React.FC = () => {
 
           <p style={{ margin: 0, fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.85)', lineHeight: 1.4 }}>
             {isEn
-              ? 'No cycle data recorded yet. Provide 3 quick details so Aurel Labs can predict your phases, ovulation, and next period.'
-              : 'Aucune donnée enregistrée pour le moment. Renseignez 3 informations simples pour que Aurel Labs prévoie vos phases, votre ovulation et vos prochaines règles.'}
+              ? 'No cycle data recorded yet. Provide 3 quick details so Aurel can predict your phases, ovulation, and next period.'
+              : 'Aucune donnée enregistrée pour le moment. Renseignez 3 informations simples pour qu’Aurel prévoie vos phases, votre ovulation et vos prochaines règles.'}
           </p>
 
           <button
@@ -1468,8 +1468,8 @@ export const CycleScreen: React.FC = () => {
 
             <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               {isEn
-                ? 'Aurel Labs uses these 3 key metrics to calculate and predict your phases, fertile window, and period schedule.'
-                : 'Aurel Labs utilise ces 3 métriques clés pour prédire avec précision vos phases, votre ovulation et vos prochaines règles.'}
+                ? 'Aurel uses these 3 key metrics to calculate and predict your phases, fertile window, and period schedule.'
+                : 'Aurel utilise ces 3 métriques clés pour prédire avec précision vos phases, votre ovulation et vos prochaines règles.'}
             </p>
 
             {/* Input 1: Calendar Grid to select First Day of Last Period */}

@@ -539,12 +539,12 @@ export function generateStoryDataUrl(
         }
       }
 
-      // 5. Vrai logo AUREL Labs détouré en bas
+      // 5. Vrai logo AUREL détouré en bas
       const logoCanvas = await loadCutoutAurelLogo('white');
       if (logoCanvas) {
-        const targetH = 112;
+        const targetH = 82;
         const targetW = (logoCanvas.width / logoCanvas.height) * targetH;
-        ctx.drawImage(logoCanvas, 540 - targetW / 2, 1555, targetW, targetH);
+        ctx.drawImage(logoCanvas, 540 - targetW / 2, 1570, targetW, targetH);
       } else {
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '900 60px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
@@ -617,9 +617,9 @@ export function generateStoryDataUrl(
 
       const satLogo = await loadCutoutAurelLogo('white');
       if (satLogo) {
-        const targetH = 96;
+        const targetH = 72;
         const targetW = (satLogo.width / satLogo.height) * targetH;
-        ctx.drawImage(satLogo, 540 - targetW / 2, 1715, targetW, targetH);
+        ctx.drawImage(satLogo, 540 - targetW / 2, 1726, targetW, targetH);
       } else {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#FFFFFF';
@@ -685,9 +685,9 @@ export function generateStoryDataUrl(
 
     const cardLogo = await loadCutoutAurelLogo(isLightCard ? 'black' : 'white');
     if (cardLogo) {
-      const targetH = 112;
+      const targetH = 82;
       const targetW = (cardLogo.width / cardLogo.height) * targetH;
-      ctx.drawImage(cardLogo, 540 - targetW / 2, 1555, targetW, targetH);
+      ctx.drawImage(cardLogo, 540 - targetW / 2, 1570, targetW, targetH);
     } else {
       ctx.fillStyle = fgPrimary;
       ctx.font = '900 60px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';

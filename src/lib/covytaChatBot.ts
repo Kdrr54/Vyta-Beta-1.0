@@ -235,7 +235,7 @@ Simulation de l'impact physiologique sur tes capteurs Aurel Ring One :
 
   if (greetingsRegex.test(cleanPrompt) || (cleanPrompt.length <= 15 && greetingsExtended.test(cleanPrompt))) {
     if (isEn) {
-      return `### Hello ${userName}! 👋 · Aurel Labs
+      return `### Hello ${userName}! 👋 · Aurel
  
 Synchronized in real time with your **Aurel Ring One** smart ring.
 
@@ -247,7 +247,7 @@ Synchronized in real time with your **Aurel Ring One** smart ring.
 Mode active: **${persona.toUpperCase()}**. Ask me to **connect the dots**, **calculate your strain**, or **audit your sleep architecture**!`;
     }
 
-    return `### Bonjour ${userName} ! 👋 · Aurel Labs
+    return `### Bonjour ${userName} ! 👋 · Aurel
 
 Synchronisé en direct avec ta bague **Aurel Ring One**.
 

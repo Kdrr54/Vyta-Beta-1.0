@@ -367,8 +367,8 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
           {logoWhite ? (
             <img
               src={logoWhite}
-              alt="Aurel Labs"
-              style={{ height: '30px', width: 'auto', objectFit: 'contain', display: 'block' }}
+              alt="Aurel"
+              style={{ height: '22px', width: 'auto', objectFit: 'contain', display: 'block' }}
             />
           ) : (
             <div
@@ -513,8 +513,8 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
               {logoWhite ? (
                 <img
                   src={logoWhite}
-                  alt="Aurel Labs"
-                  style={{ height: '24px', width: 'auto', objectFit: 'contain', display: 'block' }}
+                  alt="Aurel"
+                  style={{ height: '18px', width: 'auto', objectFit: 'contain', display: 'block' }}
                 />
               ) : (
                 <span style={{ fontSize: '11px', fontWeight: 900, letterSpacing: '0.16em', color: '#FFFFFF' }}>
@@ -605,8 +605,8 @@ export const StoryModal: React.FC<StoryModalProps> = ({ data, onClose }) => {
         {(isLight ? logoBlack : logoWhite) ? (
           <img
             src={(isLight ? logoBlack : logoWhite)!}
-            alt="Aurel Labs"
-            style={{ height: '30px', width: 'auto', objectFit: 'contain', display: 'block' }}
+            alt="Aurel"
+            style={{ height: '22px', width: 'auto', objectFit: 'contain', display: 'block' }}
           />
         ) : (
           <div style={{ fontSize: '17px', fontWeight: 900, color: fg, letterSpacing: '0.14em' }}>
