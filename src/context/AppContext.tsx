@@ -9,7 +9,7 @@ import { qringBle, BleRingData } from '../lib/qringBleService';
 import { buildSleepSummary } from '../lib/sleepAlgorithm';
 import { computeImmunityAnomaly } from '../lib/immunityRadar';
 import { detectDaytimeNaps, mergeDayNaps, dismissAutoNap } from '../lib/napDetector';
-import { recordBatterySample } from '../lib/batteryTracker';
+import { recordBatterySample, getBatteryTrackerStats } from '../lib/batteryTracker';
 
 function dateKeyForDaysAgo(daysAgo: number): string {
   const d = new Date();
@@ -1519,15 +1519,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       }
 
-      // Notifications locales planifiées (fonctionnent même si iOS ferme l'app entre-temps)
+      // Notifications locales planifiées (fonctionnent même app complètement fermée / écran verrouillé)
       if (ring.isCharging && pct < 100) {
-        const estSeconds = Math.min(5400, Math.max(180, (100 - pct) * 55));
+        // Délai réaliste incluant la fin de charge lente jusqu'à la LED verte fixe (~80s/% + 10 min)
+        const estSeconds = Math.min(6000, Math.max(600, (100 - pct) * 80 + 600));
         schedulePlannedPush(
           'aurel-battery-full-est',
-          isEn ? 'Charge Nearly Complete · ~100%' : 'Batterie bientôt chargée à 100 %',
+          isEn ? 'Charge Complete · 100%' : 'Bague chargée à 100 %',
           isEn
-            ? 'Your Aurel Ring One should now be fully charged and ready to wear.'
-            : 'Votre Aurel Ring One devrait être rechargée à 100 % et prête à être portée.',
+            ? 'Your Aurel Ring One should now be fully charged (solid green LED) and ready to wear.'
+            : 'Votre Aurel Ring One devrait être chargée à fond (LED verte fixe) et prête à être portée.',
           estSeconds,
           'battery'
         );
@@ -1536,7 +1537,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (!ring.isCharging && pct > 20) {
-        const estLowSeconds = Math.min(96 * 3600, Math.max(3 * 3600, Math.round(((pct - 20) / 1.2) * 3600)));
+        const trackerStats = getBatteryTrackerStats(pct);
+        const realDrainPerHour =
+          trackerStats?.pctPerHour && trackerStats.pctPerHour >= 0.4 && trackerStats.pctPerHour <= 4.5
+            ? trackerStats.pctPerHour
+            : 1.5;
+        const estLowSeconds = Math.min(96 * 3600, Math.max(2 * 3600, Math.round(((pct - 20) / realDrainPerHour) * 3600)));
         schedulePlannedPush(
           'aurel-battery-low-est',
           isEn ? 'Low Battery · < 20%' : 'Batterie faible · < 20 %',
@@ -1549,25 +1555,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         cancelPlannedPush('aurel-battery-low-est');
       }
+
+      // Alerte batterie avant la nuit (21h30) si la bague est <= 40 % en journée
+      const nowForBed = new Date();
+      const bedTarget = new Date(nowForBed);
+      bedTarget.setHours(21, 30, 0, 0);
+      const secToBedCheck = Math.round((bedTarget.getTime() - nowForBed.getTime()) / 1000);
+      if (!ring.isCharging && pct > 0 && pct <= 40 && secToBedCheck > 300) {
+        schedulePlannedPush(
+          'aurel-bedtime-battery-check',
+          isEn ? `Charge before bed · ${pct}%` : `Recharge avant la nuit · ${pct} %`,
+          isEn
+            ? 'Top up your Aurel Ring One for 30 min so it tracks your full sleep, HRV & SpO2 tonight.'
+            : 'Recharge ta bague 30 min ce soir pour ne pas rater ton sommeil, ta VRC et ta SpO2 cette nuit.',
+          secToBedCheck,
+          'battery'
+        );
+      } else {
+        cancelPlannedPush('aurel-bedtime-battery-check');
+      }
     } catch (_) {}
   }, [isPaired, ring.isConnected, ring.batteryRing, ring.isCharging, language]);
 
-  // Bilan du matin natif iOS récurrent (08h30 tous les jours, marche même app fermée)
+  // Bilan du matin + Rappel du soir natifs iOS récurrents (marchent même app fermée / écran verrouillé)
   useEffect(() => {
     if (!isPaired) return;
     const isEn = language === 'en';
     requestBrowserNotificationPermission().catch(() => {});
+
+    // Caler le bilan du matin sur l'heure moyenne réelle de réveil (+15 min), sinon 09h00 par défaut
+    const wakeMins = (weekData || [])
+      .map((d) => d?.sleep?.endMin)
+      .filter((m): m is number => typeof m === 'number' && m >= 300 && m <= 780);
+    const avgWakeMin =
+      wakeMins.length > 0
+        ? Math.min(750, Math.max(390, Math.round(wakeMins.reduce((a, b) => a + b, 0) / wakeMins.length) + 15))
+        : 9 * 60;
+    const wakeH = Math.floor(avgWakeMin / 60);
+    const wakeM = avgWakeMin % 60;
+
     scheduleDailyPush(
       'aurel-morning-summary-daily',
       isEn ? 'Morning Summary' : 'Bilan du matin',
       isEn
-        ? 'Open Aurel to see your sleep duration and daily recovery score.'
-        : 'Ouvre Aurel pour découvrir ton temps de sommeil et ta récupération du jour.',
-      8,
-      30,
+        ? 'Open Aurel to see your sleep duration, HRV and daily recovery score.'
+        : 'Ouvre Aurel pour découvrir ton sommeil, ta VRC et ta récupération du jour.',
+      wakeH,
+      wakeM,
       'sleep'
     );
-  }, [isPaired, language]);
+
+    scheduleDailyPush(
+      'aurel-evening-checkin-daily',
+      isEn ? 'Night Mode Ready' : 'Préparation de la nuit',
+      isEn
+        ? 'Keep your Aurel Ring One on tonight for sleep stages, HRV & SpO2 tracking.'
+        : 'Garde ta bague au doigt ce soir : sommeil, VRC et SpO2 s’activent automatiquement.',
+      22,
+      15,
+      'sleep'
+    );
+  }, [isPaired, language, weekData]);
 
   // Notification immédiate du bilan du matin dès que le sommeil de la nuit est synchronisé
   useEffect(() => {
@@ -1613,7 +1661,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const onSettingsChanged = (e: Event) => {
       const detail = (e as CustomEvent<{ batteryEnabled?: boolean }>).detail;
       if (detail && detail.batteryEnabled === false) {
-        cancelPlannedPush(['aurel-battery-full-est', 'aurel-battery-low-est']);
+        cancelPlannedPush(['aurel-battery-full-est', 'aurel-battery-low-est', 'aurel-bedtime-battery-check']);
       }
     };
     window.addEventListener('aurel:notif-settings-changed', onSettingsChanged);
