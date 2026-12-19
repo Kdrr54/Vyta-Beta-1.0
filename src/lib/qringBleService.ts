@@ -371,7 +371,7 @@ class QRingBleService {
           const parsed = JSON.parse(saved);
           const savedDevId = localStorage.getItem('vyta_ble_saved_device_id');
           if (
-            parsed?.cfgVer === 24 &&
+            parsed?.cfgVer === 25 &&
             typeof parsed?.minutes === 'number' &&
             (parsed.minutes === 0 || parsed.minutes === 30 || parsed.minutes === 60) &&
             (!savedDevId || !parsed?.deviceId || parsed.deviceId === savedDevId)
@@ -1973,7 +1973,7 @@ class QRingBleService {
       localStorage.setItem(
         'vyta_hw_programmed_interval',
         JSON.stringify({
-          cfgVer: 24,
+          cfgVer: 25,
           deviceId: this.connectedDeviceId || this.getSavedDeviceId() || '',
           minutes: mins,
           ts: Date.now(),
@@ -2166,12 +2166,14 @@ class QRingBleService {
         const hrvVerify = await this.executeSdkCmd(0x38, [0x01], 360);
 
         // 6. Configure Scheduled Body Temperature (0x3A type 0x03 — NTC thermistor, 0 LEDs)
+        // Verified verbatim against QRing dump (`3a 03 01 01 1e 1e`): byte 3 = enabled, byte 4 = interval (min), byte 5 = minInterval (min).
+        // Previously sending `wantTemp` (0x01) in byte 4 woke the MCU every 1 minute (1,440x/day)!
         const wantTemp = isActive ? 0x01 : 0x00;
         const tempTargetMins = isPerformance ? 30 : 60;
-        const validTempMins = Math.max(this.tempMinInterval || 1, tempTargetMins);
-        const tempWriteRsp = await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, wantTemp, validTempMins], 340);
+        const validTempMins = Math.max(this.tempMinInterval || 30, tempTargetMins);
+        const tempWriteRsp = await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, validTempMins, validTempMins], 340);
         if (!tempWriteRsp) {
-          await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, wantTemp], 320);
+          await this.executeSdkCmd(0x3A, [0x03, 0x02, wantTemp, validTempMins], 320);
         }
 
         // 7. Kill ALL hidden green-LED factory auto-monitors (`RRI`, `Emotion`, `BP`, `Glucose/Lipids/UricAcid`)
