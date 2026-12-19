@@ -164,7 +164,7 @@ const AppInner: React.FC = () => {
 
   // Application principale une fois la bague appairée
   return (
-    <div className="studio-viewport" style={{ padding: 0, background: '#000000' }}>
+    <div className="studio-viewport" style={{ padding: 0, background: '#FFFFFF' }}>
       <IPhoneFrame
         header={!isLiveRunningViewOpen && tab !== 'nutrition' ? <AppHeader /> : null}
         overlay={

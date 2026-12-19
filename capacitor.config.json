@@ -9,7 +9,7 @@
   "ios": {
     "scheme": "Aurel",
     "teamId": "ZCU3WN2ZW4",
-    "backgroundColor": "#000000",
+    "backgroundColor": "#FFFFFF",
     "contentInset": "never",
     "allowsLinkPreview": false,
     "scrollEnabled": false
@@ -17,11 +17,11 @@
   "plugins": {
     "Keyboard": {
       "resize": "native",
-      "style": "DARK"
+      "style": "LIGHT"
     },
     "StatusBar": {
-      "style": "DARK",
-      "backgroundColor": "#000000"
+      "style": "LIGHT",
+      "backgroundColor": "#FFFFFF"
     }
   }
 }

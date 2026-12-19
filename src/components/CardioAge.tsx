@@ -23,17 +23,15 @@ export const CardioAge: React.FC<CardioAgeProps> = ({ score }) => {
         borderRadius: '26px',
         overflow: 'hidden',
         background: isMono
-          ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
-          : 'radial-gradient(ellipse at 50% 115%, rgba(217, 249, 112, 0.28) 0%, rgba(163, 204, 62, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)',
-        backdropFilter: 'blur(26px)',
-        WebkitBackdropFilter: 'blur(26px)',
-        borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-        borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-        borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-        borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.65)',
+          ? '#FFFFFF'
+          : 'radial-gradient(ellipse at 50% 115%, rgba(132, 204, 22, 0.16) 0%, rgba(132, 204, 22, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+        borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+        borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+        borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+        borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(101, 163, 13, 0.52)',
         boxShadow: isMono
-          ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-          : '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(217, 249, 112, 0.14)',
+          ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+          : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(132, 204, 22, 0.08)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -42,38 +40,38 @@ export const CardioAge: React.FC<CardioAgeProps> = ({ score }) => {
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', zIndex: 2 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '13.5px', fontWeight: 400, color: 'rgba(250, 247, 242, 0.9)' }}>
+          <span style={{ fontSize: '13.5px', fontWeight: 500, color: '#0B0C0E' }}>
             {t('cardio.title')}
           </span>
         </div>
-        <span style={{ fontSize: '11px', color: 'rgba(250, 247, 242, 0.6)' }}>
+        <span style={{ fontSize: '11px', color: '#667085' }}>
           {isZeroState ? 'En attente de données cardio' : 'Indice basé sur la VRC et le cardio au repos'}
         </span>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', zIndex: 2 }}>
         <div style={{ display: 'flex', alignItems: 'baseline' }}>
-          <span style={{ fontSize: '38px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1, letterSpacing: '-1px' }}>
+          <span className="aurel-metric-num" style={{ fontSize: '36px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1, letterSpacing: '-1px' }}>
             {isZeroState ? '--' : estimatedAge}
           </span>
-          <span style={{ fontSize: '15px', fontWeight: 300, color: 'rgba(250, 247, 242, 0.75)', marginLeft: '2px' }}>
+          <span style={{ fontSize: '14px', fontWeight: 500, color: '#667085', marginLeft: '3px' }}>
             {t('cardio.years')}
           </span>
         </div>
 
         <div
           style={{
-            width: '32px',
-            height: '32px',
+            width: '34px',
+            height: '34px',
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.06)',
-            border: '1px solid rgba(255, 255, 255, 0.16)',
+            background: isMono ? '#F5F5F7' : 'rgba(132, 204, 22, 0.14)',
+            border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(101, 163, 13, 0.28)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Heart size={14} color={isMono ? "#FAF7F2" : "#D9F970"} strokeWidth={1.8} />
+          <Heart size={15} color={isMono ? "#0B0C0E" : "#65A30D"} strokeWidth={1.9} />
         </div>
       </div>
     </div>

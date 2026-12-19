@@ -31,20 +31,21 @@ export type LiquidNavbarProps = {
 const NIMBUS_STYLE_ID = "aurel-liquid-navbar-css"
 
 const NIMBUS_CSS = `
-.nimbus-nav{--n-tint:rgba(255,255,255,.14);--n-fg:#0A0A0C;--n-fg-soft:rgba(10,10,12,.6);--n-rim:rgba(255,255,255,.7);
+.nimbus-nav{--n-tint:linear-gradient(180deg,rgba(255,255,255,0.84) 0%,rgba(248,249,252,0.72) 55%,rgba(255,255,255,0.80) 100%);--n-fg:#0B0C0E;--n-fg-soft:#667085;--n-rim:rgba(255,255,255,.95);
   position:relative;display:inline-flex;align-items:center;gap:2px;padding:6px;border-radius:999px;isolation:isolate;
-  font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  font-family:'Inter',-apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   transform:translateZ(0);will-change:transform}
 .nimbus-nav[data-tone="dark"]{--n-tint:rgba(0,0,0,.86);--n-fg:#FAF7F2;--n-fg-soft:rgba(250,247,242,.56);--n-rim:rgba(255,255,255,.2)}
 .nimbus-glass{position:absolute;inset:0;border-radius:inherit;z-index:-2;overflow:hidden;background:var(--n-tint);
-  -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
-  box-shadow:inset 0 1px 0.5px var(--n-rim),inset 0 0 0 1px rgba(255,255,255,.12),0 14px 32px -8px rgba(0,0,0,.72),0 4px 10px rgba(0,0,0,.4)}
+  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:inset 0 1.5px 1px var(--n-rim),inset 0 0 0 1px rgba(11,12,14,.08),0 14px 36px rgba(11,12,14,.12),0 4px 12px rgba(11,12,14,.06)}
 .nimbus-drop{position:absolute;top:6px;bottom:6px;left:0;border-radius:999px;z-index:-1;pointer-events:none;
-  background:radial-gradient(120% 140% at 30% 0%,rgba(255,255,255,.32),rgba(255,255,255,0) 58%),rgba(255,255,255,.14);
-  box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -1px 4px rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.26),0 4px 12px -4px rgba(0,0,0,.45);
+  background:#111111;
+  box-shadow:0 6px 16px rgba(11,12,14,.22),inset 0 1px 0 rgba(255,255,255,.18);
   transition:transform 320ms cubic-bezier(.22,1.12,.36,1),width 320ms cubic-bezier(.22,1.12,.36,1);
   will-change:transform,width;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.nimbus-nav[data-tone="light"] .nimbus-item[aria-current="page"]{color:#FFFFFF}
 .nimbus-drop.no-anim{transition:none}
 .nimbus-item{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--n-fg-soft);
   font-family:inherit;font-weight:600;font-size:12.5px;line-height:1;letter-spacing:-.01em;text-decoration:none;cursor:pointer;

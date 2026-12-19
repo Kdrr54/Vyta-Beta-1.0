@@ -129,9 +129,9 @@ export const HealthScreen: React.FC = () => {
           borderRadius: '28px',
           overflow: 'hidden',
           cursor: 'default',
-          background: '#000000',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
-          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.18)',
+          background: '#0B0C0E',
+          border: '1px solid rgba(11, 12, 14, 0.10)',
+          boxShadow: '0 18px 40px rgba(11, 12, 14, 0.16), 0 2px 10px rgba(11, 12, 14, 0.08)',
         }}
       >
         {/* Background Photo: Statue with "F  CUS" */}
@@ -262,18 +262,17 @@ export const HealthScreen: React.FC = () => {
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 9999,
-            background: 'rgba(20, 20, 22, 0.94)',
-            // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-            border: '1px solid rgba(217, 249, 112, 0.35)',
+            background: '#0B0C0E',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
             borderRadius: '24px',
             padding: '8px 18px',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            color: '#FAF7F2',
+            color: '#FFFFFF',
             fontSize: '12.5px',
             fontWeight: 500,
-            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+            boxShadow: '0 12px 32px rgba(11, 12, 14, 0.22)',
             pointerEvents: 'none',
           }}
         >
@@ -295,7 +294,7 @@ export const HealthScreen: React.FC = () => {
       <div key={selectedDay} className="day-view-transition" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
       {/* =====================================================================
-          2.5. PRISM AI BIOMETRIC INTELLIGENCE BANNER (Apple Intelligence Liquid Glass)
+          2.5. AURELIUS BIOMETRIC INTELLIGENCE BANNER (SiteWeb Light Editorial)
           ===================================================================== */}
       <div
         onClick={() => openModal('prism')}
@@ -309,16 +308,15 @@ export const HealthScreen: React.FC = () => {
           overflow: 'hidden',
           cursor: 'pointer',
           background: isMono
-            ? '#050506'
-            : 'radial-gradient(ellipse at 50% 120%, rgba(192, 132, 252, 0.24) 0%, rgba(168, 85, 247, 0.07) 42%, rgba(0, 0, 0, 0.98) 78%), #000000',
-          // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-          borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-          borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-          borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-          borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(192, 132, 252, 0.65)',
+            ? '#FFFFFF'
+            : 'radial-gradient(ellipse at 50% 120%, rgba(168, 85, 247, 0.14) 0%, rgba(168, 85, 247, 0.03) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+          borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+          borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+          borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+          borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(147, 51, 234, 0.45)',
           boxShadow: isMono
-            ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-            : '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 20px rgba(192, 132, 252, 0.14)',
+            ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+            : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(147, 51, 234, 0.08)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -327,28 +325,27 @@ export const HealthScreen: React.FC = () => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '11px', flex: 1, minWidth: 0 }}>
-          {/* Circular Obsidian + Amethyst Icon Chip matching all activity cards */}
+          {/* Circular Amethyst Icon Chip */}
           <div
             style={{
               position: 'relative',
               width: '34px',
               height: '34px',
               borderRadius: '50%',
-              background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(192, 132, 252, 0.16)',
-              border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(192, 132, 252, 0.4)',
+              background: isMono ? '#F5F5F7' : 'rgba(147, 51, 234, 0.10)',
+              border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(147, 51, 234, 0.25)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: isMono ? 'none' : '0 0 10px rgba(192, 132, 252, 0.25)',
             }}
           >
-            <Sparkles size={16} color={isMono ? '#FAF7F2' : '#C084FC'} strokeWidth={1.8} />
+            <Sparkles size={16} color={isMono ? '#0B0C0E' : '#9333EA'} strokeWidth={1.9} />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#FAF7F2', letterSpacing: '-0.2px' }}>
+              <span style={{ fontSize: '13.5px', fontWeight: 600, color: '#0B0C0E', letterSpacing: '-0.2px' }}>
                 Aurelius
               </span>
               <span
@@ -357,9 +354,9 @@ export const HealthScreen: React.FC = () => {
                   fontWeight: 600,
                   padding: '1px 6px',
                   borderRadius: '999px',
-                  background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(192, 132, 252, 0.14)',
-                  border: isMono ? '1px solid rgba(255, 255, 255, 0.18)' : '1px solid rgba(192, 132, 252, 0.35)',
-                  color: isMono ? '#FAF7F2' : '#D8B4FE',
+                  background: isMono ? '#F5F5F7' : 'rgba(147, 51, 234, 0.10)',
+                  border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(147, 51, 234, 0.24)',
+                  color: isMono ? '#0B0C0E' : '#7E22CE',
                   letterSpacing: '0.2px',
                 }}
               >
@@ -370,7 +367,7 @@ export const HealthScreen: React.FC = () => {
               style={{
                 margin: '2px 0 0 0',
                 fontSize: '11px',
-                color: 'rgba(250, 247, 242, 0.58)',
+                color: '#667085',
                 lineHeight: 1.35,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -394,18 +391,18 @@ export const HealthScreen: React.FC = () => {
             style={{
               padding: '5px 10px',
               borderRadius: '999px',
-              background: isMono ? 'rgba(255, 255, 255, 0.07)' : 'rgba(192, 132, 252, 0.12)',
-              border: isMono ? '1px solid rgba(255, 255, 255, 0.16)' : '1px solid rgba(192, 132, 252, 0.3)',
+              background: '#F5F5F7',
+              border: '1px solid rgba(11, 12, 14, 0.08)',
               display: 'flex',
               alignItems: 'center',
               gap: '5px',
-              color: '#FAF7F2',
+              color: '#0B0C0E',
               cursor: 'pointer',
               fontSize: '11px',
               fontWeight: 600,
             }}
           >
-            <Camera size={12} strokeWidth={2} color={isMono ? '#FAF7F2' : '#D8B4FE'} />
+            <Camera size={12} strokeWidth={2} color={isMono ? '#0B0C0E' : '#9333EA'} />
             <span>
               {dayNutrition.calories > 0 ? `${fmtNum(dayNutrition.calories)} kcal` : 'Nutrition'}
             </span>
@@ -413,20 +410,20 @@ export const HealthScreen: React.FC = () => {
 
           <div
             style={{
-              padding: '5px 10px',
+              padding: '5px 11px',
               borderRadius: '999px',
-              background: 'rgba(255, 255, 255, 0.07)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
+              background: '#111111',
+              border: '1px solid #111111',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
               flexShrink: 0,
             }}
           >
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#FAF7F2' }}>
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#FFFFFF' }}>
               {language === 'fr' ? 'Ouvrir' : 'Open'}
             </span>
-            <ArrowUpRight size={12} color="#FAF7F2" />
+            <ArrowUpRight size={12} color="#FFFFFF" />
           </div>
         </div>
       </div>
@@ -452,13 +449,13 @@ export const HealthScreen: React.FC = () => {
           flexDirection: 'column',
           justifyContent: 'space-between',
           background: isMono
-            ? '#050506'
-            : 'radial-gradient(ellipse at 35% 100%, rgba(217, 249, 112, 0.25) 0%, rgba(82, 102, 42, 0.18) 48%, rgba(0, 0, 0, 0.98) 80%), #000000',
-          borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-          borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-          borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-          borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.45)',
-          boxShadow: '0 14px 32px rgba(0, 0, 0, 0.55)',
+            ? '#0B0C0E'
+            : 'radial-gradient(ellipse at 35% 100%, rgba(217, 249, 112, 0.25) 0%, rgba(82, 102, 42, 0.16) 48%, rgba(11, 12, 14, 0.98) 80%), #0B0C0E',
+          borderTop: '1px solid rgba(11, 12, 14, 0.10)',
+          borderLeft: '1px solid rgba(11, 12, 14, 0.10)',
+          borderRight: '1px solid rgba(11, 12, 14, 0.10)',
+          borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.28)' : '1.5px solid rgba(217, 249, 112, 0.45)',
+          boxShadow: '0 16px 36px rgba(11, 12, 14, 0.15), 0 2px 8px rgba(11, 12, 14, 0.06)',
         }}
       >
         {/* Top-Left Sparkle + Titre "État général" + Sous-titre "+3 vs hier" */}
@@ -578,15 +575,15 @@ export const HealthScreen: React.FC = () => {
             justifyContent: 'space-between',
             padding: '10px 14px',
             borderRadius: '16px',
-            background: 'rgba(217, 249, 112, 0.08)',
-            border: '1px solid rgba(217, 249, 112, 0.28)',
+            background: '#F5F5F7',
+            border: '1px solid rgba(11, 12, 14, 0.08)',
             marginTop: '4px',
             marginBottom: '4px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: '13px' }}>📅</span>
-            <span style={{ fontSize: '12.5px', color: '#FAF7F2', fontWeight: 500 }}>
+            <span style={{ fontSize: '12.5px', color: '#0B0C0E', fontWeight: 500 }}>
               {language === 'fr'
                 ? `Relevés du ${weekDays[selectedDay]?.long || ''} ${weekDays[selectedDay]?.date || ''} ${weekDays[selectedDay]?.month || ''}`
                 : `Records for ${weekDays[selectedDay]?.long || ''} ${weekDays[selectedDay]?.date || ''} ${weekDays[selectedDay]?.month || ''}`}
@@ -597,10 +594,10 @@ export const HealthScreen: React.FC = () => {
             onClick={goToCurrentWeek}
             style={{
               padding: '5px 12px',
-              borderRadius: '12px',
-              background: '#D9F970',
+              borderRadius: '999px',
+              background: '#111111',
               border: 'none',
-              color: '#0A0A0C',
+              color: '#FFFFFF',
               fontSize: '11.5px',
               fontWeight: 600,
               cursor: 'pointer',
@@ -627,10 +624,10 @@ export const HealthScreen: React.FC = () => {
         <h2
           style={{
             fontSize: '17px',
-            fontWeight: 500,
-            color: '#FAF7F2',
+            fontWeight: 600,
+            color: '#0B0C0E',
             margin: 0,
-            letterSpacing: '-0.25px',
+            letterSpacing: '-0.028em',
             textAlign: 'center',
           }}
         >
@@ -676,20 +673,19 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? '#050506'
-              : 'radial-gradient(ellipse at 50% 108%, rgba(251, 146, 60, 0.36) 0%, rgba(234, 88, 12, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
-            // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(251, 146, 60, 0.75)',
+              ? '#FFFFFF'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(249, 115, 22, 0.17) 0%, rgba(249, 115, 22, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+            borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+            borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+            borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+            borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(234, 88, 12, 0.55)',
             boxShadow: isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(251, 146, 60, 0.2)',
+              ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+              : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(249, 115, 22, 0.09)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1.25 }}>
               {selectedDay === TODAY_INDEX && weekOffset === 0
                 ? (language === 'fr' ? <>Pas effectués<br />aujourd'hui</> : <>Steps Taken<br />Today</>)
                 : (language === 'fr' ? <>Pas effectués<br />{weekDays[selectedDay]?.long || ''}</> : <>Steps ·<br />{weekDays[selectedDay]?.long || ''}</>)}
@@ -699,37 +695,36 @@ export const HealthScreen: React.FC = () => {
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(251, 146, 60, 0.18)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(251, 146, 60, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(251, 146, 60, 0.28)',
+                background: isMono ? '#F5F5F7' : 'rgba(249, 115, 22, 0.12)',
+                border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(249, 115, 22, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Flame size={16} color={isMono ? "#FAF7F2" : "#FB923C"} fill={isMono ? "transparent" : "rgba(251, 146, 60, 0.25)"} strokeWidth={1.8} />
+              <Flame size={16} color={isMono ? "#0B0C0E" : "#EA580C"} fill={isMono ? "transparent" : "rgba(249, 115, 22, 0.22)"} strokeWidth={1.9} />
             </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
-            <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+            <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1 }}>
               {dayData.steps > 0 ? fmtNum(dayData.steps) : '--'}
             </span>
-            <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.72)' : '#FDBA74', marginTop: '4px', fontWeight: 600 }}>
+            <span style={{ fontSize: '10.5px', color: isMono ? '#667085' : '#EA580C', marginTop: '4px', fontWeight: 600 }}>
               {dayData.steps > 0 ? `${dayData.activeKcal} ${language === 'fr' ? 'kcal brûlées' : 'kcal burned'}` : (language === 'fr' ? '0 kcal brûlée' : '0 kcal burned')}
             </span>
           </div>
 
           <div style={{ position: 'relative', width: '100%', paddingTop: '8px', paddingBottom: '4px' }}>
-            <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.12)', borderRadius: '3px', position: 'relative' }}>
+            <div style={{ width: '100%', height: '3.5px', background: 'rgba(11, 12, 14, 0.08)', borderRadius: '3px', position: 'relative' }}>
               <div
                 style={{
                   width: `${stepsProgress}%`,
                   height: '100%',
                   borderRadius: '3px',
-                  background: isMono ? '#FAF7F2' : 'linear-gradient(90deg, #F97316, #FBBF24)',
-                  boxShadow: isMono ? '0 0 8px rgba(255, 255, 255, 0.8)' : '0 0 10px rgba(251, 146, 60, 0.9)',
+                  background: isMono ? '#0B0C0E' : 'linear-gradient(90deg, #EA580C, #F59E0B)',
+                  boxShadow: isMono ? 'none' : '0 0 8px rgba(249, 115, 22, 0.35)',
                 }}
               />
               <div
@@ -741,8 +736,9 @@ export const HealthScreen: React.FC = () => {
                   width: '8px',
                   height: '8px',
                   borderRadius: '1.5px',
-                  background: isMono ? '#FFFFFF' : '#FFF7ED',
-                  boxShadow: isMono ? '0 0 8px #FFFFFF' : '0 0 10px #FB923C',
+                  background: isMono ? '#0B0C0E' : '#EA580C',
+                  border: '1.5px solid #FFFFFF',
+                  boxShadow: '0 2px 6px rgba(11, 12, 14, 0.18)',
                 }}
               />
             </div>
@@ -769,20 +765,19 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? '#050506'
-              : 'radial-gradient(ellipse at 50% 105%, rgba(217, 249, 112, 0.38) 0%, rgba(163, 204, 62, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
-            // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(217, 249, 112, 0.75)',
+              ? '#FFFFFF'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(132, 204, 22, 0.19) 0%, rgba(132, 204, 22, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+            borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+            borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+            borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+            borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(101, 163, 13, 0.55)',
             boxShadow: isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(217, 249, 112, 0.2)',
+              ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+              : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(132, 204, 22, 0.09)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1.25 }}>
               {language === 'fr' ? <>Équilibre nerveux<br />optimal</> : <>Optimal neural<br />balance</>}
             </span>
             <div
@@ -790,29 +785,28 @@ export const HealthScreen: React.FC = () => {
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(217, 249, 112, 0.16)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(217, 249, 112, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(217, 249, 112, 0.28)',
+                background: isMono ? '#F5F5F7' : 'rgba(132, 204, 22, 0.15)',
+                border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(101, 163, 13, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Brain size={16} color={isMono ? "#FAF7F2" : "#D9F970"} strokeWidth={1.8} />
+              <Brain size={16} color={isMono ? "#0B0C0E" : "#65A30D"} strokeWidth={1.9} />
             </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '4px 0 2px 0' }}>
             <div style={{ display: 'flex', alignItems: 'baseline' }}>
-              <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+              <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1 }}>
                 {dayData.hrv && dayData.hrv > 0 ? dayData.hrv : '--'}
               </span>
               {dayData.hrv && dayData.hrv > 0 ? (
-                <span style={{ fontSize: '15px', fontWeight: 400, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#D9F970', marginLeft: '3px' }}>ms</span>
+                <span style={{ fontSize: '14px', fontWeight: 600, color: isMono ? '#667085' : '#65A30D', marginLeft: '3px' }}>ms</span>
               ) : null}
             </div>
-            <span style={{ fontSize: '10.5px', color: isMono ? '#FAF7F2' : '#D9F970', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
+            <span style={{ fontSize: '10.5px', color: isMono ? '#667085' : '#65A30D', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
               {dayData.hrv && dayData.hrv > 0 ? (
                 <span>{language === 'fr' ? 'VRC · Normal' : 'HRV · Normal'}</span>
               ) : (
@@ -822,13 +816,13 @@ export const HealthScreen: React.FC = () => {
           </div>
 
           <svg width="100%" height="26" viewBox="0 0 150 26" fill="none" style={{ overflow: 'visible', marginTop: '2px' }}>
-            <path d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 3, 45 13 T 90 13 T 135 13 T 150 9"} stroke={isMono ? "rgba(250, 247, 242, 0.3)" : "rgba(217, 249, 112, 0.25)"} strokeWidth="1.2" fill="none" />
+            <path d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 3, 45 13 T 90 13 T 135 13 T 150 9"} stroke={isMono ? "rgba(11, 12, 14, 0.16)" : "rgba(101, 163, 13, 0.25)"} strokeWidth="1.3" fill="none" />
             <path
               d={!dayData.hrv || dayData.hrv === 0 ? "M 0 13 L 150 13" : "M 0 13 Q 22 23, 45 13 T 90 13 T 135 13 T 150 17"}
-              stroke={isMono ? '#FAF7F2' : '#D9F970'}
-              strokeWidth="1.6"
+              stroke={isMono ? '#0B0C0E' : '#84CC16'}
+              strokeWidth="2"
               fill="none"
-              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 7px rgba(217, 249, 112, 0.85))' }}
+              style={{ filter: isMono ? 'none' : 'drop-shadow(0 0 4px rgba(132, 204, 22, 0.4))' }}
             />
           </svg>
         </div>
@@ -853,20 +847,19 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? '#050506'
-              : 'radial-gradient(ellipse at 50% 108%, rgba(251, 191, 36, 0.36) 0%, rgba(217, 119, 6, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
-            // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(251, 191, 36, 0.75)',
+              ? '#FFFFFF'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(245, 158, 11, 0.18) 0%, rgba(245, 158, 11, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+            borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+            borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+            borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+            borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(217, 119, 6, 0.55)',
             boxShadow: isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(251, 191, 36, 0.2)',
+              ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+              : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(245, 158, 11, 0.09)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1.25 }}>
               {language === 'fr' ? <>Température<br />cutanée</> : <>Skin<br />Temperature</>}
             </span>
             <div
@@ -874,44 +867,43 @@ export const HealthScreen: React.FC = () => {
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(251, 191, 36, 0.18)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(251, 191, 36, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(251, 191, 36, 0.28)',
+                background: isMono ? '#F5F5F7' : 'rgba(245, 158, 11, 0.13)',
+                border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(217, 119, 6, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Thermometer size={16} color={isMono ? "#FAF7F2" : "#FBBF24"} strokeWidth={1.8} />
+              <Thermometer size={16} color={isMono ? "#0B0C0E" : "#D97706"} strokeWidth={1.9} />
             </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', margin: '2px 0' }}>
-            <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+            <span className="aurel-metric-num" style={{ fontSize: '30px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1 }}>
               {skinTempAbs}
             </span>
-            {skinTempAbs !== '--' && <span style={{ fontSize: '15px', fontWeight: 300, color: isMono ? 'rgba(250, 247, 242, 0.8)' : '#FBBF24', marginLeft: '1px' }}>°c</span>}
+            {skinTempAbs !== '--' && <span style={{ fontSize: '15px', fontWeight: 600, color: isMono ? '#667085' : '#D97706', marginLeft: '1px' }}>°c</span>}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
             <svg width="100%" height="20" viewBox="0 0 140 22" style={{ overflow: 'visible' }}>
-              <path d={skinTempAbs === '--' ? "M 4 11 L 136 11" : "M 4 16 C 35 16, 55 4, 85 4 C 110 4, 125 10, 136 12"} fill="none" stroke={isMono ? "rgba(255, 255, 255, 0.25)" : "rgba(251, 191, 36, 0.25)"} strokeWidth="1" strokeDasharray="2 2.5" />
+              <path d={skinTempAbs === '--' ? "M 4 11 L 136 11" : "M 4 16 C 35 16, 55 4, 85 4 C 110 4, 125 10, 136 12"} fill="none" stroke={isMono ? "rgba(11, 12, 14, 0.16)" : "rgba(217, 119, 6, 0.24)"} strokeWidth="1.1" strokeDasharray="2 2.5" />
               <path
                 d={skinTempAbs === '--' ? "M 4 11 L 136 11" : "M 4 18 C 35 18, 52 10, 74 10 C 96 10, 115 16, 136 16"}
                 fill="none"
-                stroke={isMono ? '#FAF7F2' : '#FBBF24'}
-                strokeWidth="1.8"
-                style={{ filter: isMono ? 'drop-shadow(0 0 5px rgba(255, 255, 255, 0.7))' : 'drop-shadow(0 0 6px rgba(251, 191, 36, 0.85))' }}
+                stroke={isMono ? '#0B0C0E' : '#F59E0B'}
+                strokeWidth="2"
+                style={{ filter: isMono ? 'none' : 'drop-shadow(0 0 4px rgba(245, 158, 11, 0.35))' }}
               />
               {skinTempAbs !== '--' && (
                 <>
-                  <circle cx="74" cy="10" r="4.5" fill="#18120E" stroke={isMono ? '#FAF7F2' : '#FBBF24'} strokeWidth="2" />
-                  <circle cx="74" cy="10" r="1.8" fill="#FFFFFF" />
+                  <circle cx="74" cy="10" r="4.5" fill="#FFFFFF" stroke={isMono ? '#0B0C0E' : '#F59E0B'} strokeWidth="2.2" />
+                  <circle cx="74" cy="10" r="1.6" fill={isMono ? '#0B0C0E' : '#D97706'} />
                 </>
               )}
             </svg>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: isMono ? 'rgba(250, 247, 242, 0.58)' : '#FCD34D', fontWeight: 600 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: isMono ? '#667085' : '#B45309', fontWeight: 600 }}>
               <span>{skinTempAbs !== '--' && dayData?.tempDelta !== undefined ? (language === 'fr' ? `Écart ${dayData.tempDelta > 0 ? '+' : ''}${dayData.tempDelta.toFixed(2)}°C vs 36,5°` : `Delta ${dayData.tempDelta > 0 ? '+' : ''}${dayData.tempDelta.toFixed(2)}°C vs 36.5°`) : (language === 'fr' ? 'Écart vs 36,5° --' : 'Delta vs 36.5° --')}</span>
               <span>{skinTempAbs !== '--' ? (language === 'fr' ? 'Stable' : 'Stable') : '--'}</span>
             </div>
@@ -938,20 +930,19 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? '#050506'
-              : 'radial-gradient(ellipse at 50% 108%, rgba(52, 211, 153, 0.36) 0%, rgba(16, 185, 129, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
-            // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(52, 211, 153, 0.75)',
+              ? '#FFFFFF'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(16, 185, 129, 0.17) 0%, rgba(16, 185, 129, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+            borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+            borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+            borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+            borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(5, 150, 105, 0.55)',
             boxShadow: isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.2)',
+              ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+              : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(16, 185, 129, 0.08)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1.25 }}>
               {language === 'fr' ? <>Niveau de<br />stress</> : <>Nervous<br />Stress</>}
             </span>
             <div
@@ -959,16 +950,15 @@ export const HealthScreen: React.FC = () => {
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(52, 211, 153, 0.18)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(52, 211, 153, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(52, 211, 153, 0.28)',
+                background: isMono ? '#F5F5F7' : 'rgba(16, 185, 129, 0.12)',
+                border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(16, 185, 129, 0.26)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Activity size={16} color={isMono ? "#FAF7F2" : "#34D399"} strokeWidth={1.8} />
+              <Activity size={16} color={isMono ? "#0B0C0E" : "#059669"} strokeWidth={1.9} />
             </div>
           </div>
 
@@ -985,24 +975,24 @@ export const HealthScreen: React.FC = () => {
               <>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '2px 0' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
-                    <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+                    <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1 }}>
                       {sVal}
                     </span>
-                    {hasStress ? <span style={{ fontSize: '11px', color: isMono ? 'rgba(250, 247, 242, 0.55)' : '#34D399', fontWeight: 600 }}>/100</span> : null}
+                    {hasStress ? <span style={{ fontSize: '11px', color: isMono ? '#667085' : '#059669', fontWeight: 600 }}>/100</span> : null}
                   </div>
-                  <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.65)' : '#6EE7B7', marginTop: '2px', fontWeight: 600 }}>
+                  <span style={{ fontSize: '10.5px', color: isMono ? '#667085' : '#059669', marginTop: '2px', fontWeight: 600 }}>
                     {sLevel}
                   </span>
                 </div>
 
                 <svg width="100%" height="22" viewBox="0 0 140 22" fill="none" style={{ overflow: 'visible' }}>
-                  <path d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 4, 40 11 T 80 11 T 120 11 T 140 11"} stroke={isMono ? "rgba(250, 247, 242, 0.25)" : "rgba(52, 211, 153, 0.25)"} strokeWidth="1.2" fill="none" />
+                  <path d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 4, 40 11 T 80 11 T 120 11 T 140 11"} stroke={isMono ? "rgba(11, 12, 14, 0.16)" : "rgba(5, 150, 105, 0.24)"} strokeWidth="1.3" fill="none" />
                   <path
                     d={!hasStress ? "M 0 11 L 140 11" : "M 0 11 Q 20 18, 40 11 T 80 11 T 120 11 T 140 7"}
-                    stroke={isMono ? '#FAF7F2' : '#34D399'}
-                    strokeWidth="1.8"
+                    stroke={isMono ? '#0B0C0E' : '#10B981'}
+                    strokeWidth="2"
                     fill="none"
-                    style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(52, 211, 153, 0.85))' }}
+                    style={{ filter: isMono ? 'none' : 'drop-shadow(0 0 4px rgba(16, 185, 129, 0.35))' }}
                   />
                 </svg>
               </>
@@ -1030,21 +1020,20 @@ export const HealthScreen: React.FC = () => {
             flexDirection: 'column',
             justifyContent: 'space-between',
             background: isMono
-              ? '#050506'
-              : 'radial-gradient(ellipse at 50% 108%, rgba(255, 69, 58, 0.36) 0%, rgba(220, 38, 38, 0.14) 45%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
-            // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(255, 69, 58, 0.75)',
+              ? '#FFFFFF'
+              : 'radial-gradient(ellipse at 50% 108%, rgba(239, 68, 68, 0.16) 0%, rgba(239, 68, 68, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+            borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+            borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+            borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+            borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(220, 38, 38, 0.55)',
             boxShadow: isMono
-              ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.2)',
+              ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+              : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(239, 68, 68, 0.09)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
-              <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
+              <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1.25 }}>
                 {language === 'fr' ? <>Fréquence<br />cardiaque</> : <>Heart<br />Rate</>}
               </span>
             </div>
@@ -1053,27 +1042,26 @@ export const HealthScreen: React.FC = () => {
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 69, 58, 0.18)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(255, 69, 58, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(255, 69, 58, 0.28)',
+                background: isMono ? '#F5F5F7' : 'rgba(239, 68, 68, 0.12)',
+                border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(239, 68, 68, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Heart size={16} color={isMono ? "#FAF7F2" : "#FF453A"} fill={isLiveHrActive ? "#FF453A" : (isMono ? "transparent" : "rgba(255, 69, 58, 0.25)")} strokeWidth={1.8} />
+              <Heart size={16} color={isMono ? "#0B0C0E" : "#DC2626"} fill={isLiveHrActive ? "#DC2626" : (isMono ? "transparent" : "rgba(239, 68, 68, 0.20)")} strokeWidth={1.9} />
             </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '2px 0' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '2px' }}>
-              <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+              <span className="aurel-metric-num" style={{ fontSize: '32px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1 }}>
                 {bpmValue > 0 ? bpmValue : '--'}
               </span>
-              {bpmValue > 0 ? <span style={{ fontSize: '11px', color: isMono ? 'rgba(250, 247, 242, 0.55)' : '#FF453A', fontWeight: 600 }}>bpm</span> : null}
+              {bpmValue > 0 ? <span style={{ fontSize: '11px', color: isMono ? '#667085' : '#DC2626', fontWeight: 600 }}>bpm</span> : null}
             </div>
-            <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.65)' : '#FFA29A', marginTop: '2px', fontWeight: 600 }}>
+            <span style={{ fontSize: '10.5px', color: isMono ? '#667085' : '#DC2626', marginTop: '2px', fontWeight: 600 }}>
               {bpmValue > 0 ? (dayData.restingBpm ? (language === 'fr' ? `Repos · ${dayData.restingBpm} bpm` : `Resting · ${dayData.restingBpm} bpm`) : (language === 'fr' ? 'Pouls actif' : 'Active pulse')) : '--'}
             </span>
           </div>
@@ -1081,12 +1069,12 @@ export const HealthScreen: React.FC = () => {
           <svg width="100%" height="22" viewBox="0 0 140 22" fill="none" style={{ overflow: 'visible' }}>
             <path
               d={bpmValue === 0 ? "M 0 11 L 140 11" : "M 0 11 L 35 11 L 42 16 L 48 3 L 55 20 L 62 7 L 68 11 L 140 11"}
-              stroke={isMono ? '#FAF7F2' : '#FF453A'}
-              strokeWidth="1.8"
+              stroke={isMono ? '#0B0C0E' : '#EF4444'}
+              strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
               fill="none"
-              style={{ filter: isMono ? 'drop-shadow(0 0 6px rgba(255, 255, 255, 0.75))' : 'drop-shadow(0 0 7px rgba(255, 69, 58, 0.85))' }}
+              style={{ filter: isMono ? 'none' : 'drop-shadow(0 0 4px rgba(239, 68, 68, 0.35))' }}
             />
           </svg>
         </div>
@@ -1146,16 +1134,15 @@ export const HealthScreen: React.FC = () => {
               overflow: 'hidden',
               cursor: 'pointer',
               background: isMono
-                ? '#050506'
-                : 'radial-gradient(ellipse at 50% 115%, rgba(129, 140, 248, 0.28) 0%, rgba(99, 102, 241, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)',
-              // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
-              borderTop: '1px solid rgba(255, 248, 240, 0.16)',
-              borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
-              borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-              borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(129, 140, 248, 0.65)',
+                ? '#FFFFFF'
+                : 'radial-gradient(ellipse at 50% 115%, rgba(99, 102, 241, 0.16) 0%, rgba(99, 102, 241, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF',
+              borderTop: '1px solid rgba(11, 12, 14, 0.08)',
+              borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
+              borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+              borderBottom: isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(79, 70, 229, 0.55)',
               boxShadow: isMono
-                ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-                : '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(129, 140, 248, 0.16)',
+                ? '0 10px 26px rgba(11, 12, 14, 0.06)'
+                : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(99, 102, 241, 0.09)',
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
@@ -1171,22 +1158,21 @@ export const HealthScreen: React.FC = () => {
                     width: '34px',
                     height: '34px',
                     borderRadius: '50%',
-                    background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(129, 140, 248, 0.18)',
-                    border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(129, 140, 248, 0.4)',
-                    boxShadow: isMono ? 'none' : '0 0 10px rgba(129, 140, 248, 0.25)',
+                    background: isMono ? '#F5F5F7' : 'rgba(99, 102, 241, 0.12)',
+                    border: isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(79, 70, 229, 0.26)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <Moon size={16} color={isMono ? '#FAF7F2' : '#818CF8'} strokeWidth={1.8} />
+                  <Moon size={16} color={isMono ? '#0B0C0E' : '#4F46E5'} strokeWidth={1.9} />
                 </div>
                 <div>
-                  <span style={{ fontSize: '13.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.95)' }}>
+                  <span style={{ fontSize: '13.5px', fontWeight: 500, color: '#0B0C0E' }}>
                     {language === 'fr' ? 'Temps passé à dormir' : 'Time Asleep'}
                   </span>
-                  <div style={{ fontSize: '11px', color: 'rgba(250, 247, 242, 0.55)', marginTop: '1px' }}>
+                  <div style={{ fontSize: '11px', color: '#667085', marginTop: '1px' }}>
                     {hasSleepData
                       ? (language === 'fr' ? 'Nuit de récupération' : 'Restorative night')
                       : (language === 'fr' ? 'En attente de la nuit' : 'Waiting for sleep data')}
@@ -1202,15 +1188,15 @@ export const HealthScreen: React.FC = () => {
                   gap: '4px',
                   padding: '4px 10px',
                   borderRadius: '999px',
-                  background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(129, 140, 248, 0.15)',
-                  border: isMono ? '1px solid rgba(255, 255, 255, 0.18)' : '1px solid rgba(129, 140, 248, 0.35)',
+                  background: isMono ? '#F5F5F7' : 'rgba(99, 102, 241, 0.10)',
+                  border: isMono ? '1px solid rgba(11, 12, 14, 0.08)' : '1px solid rgba(79, 70, 229, 0.24)',
                   fontSize: '11px',
-                  color: isMono ? '#FAF7F2' : '#C7D2FE',
+                  color: isMono ? '#0B0C0E' : '#4F46E5',
                   fontWeight: 600,
                 }}
               >
                 <span>{language === 'fr' ? 'Détails' : 'Details'}</span>
-                <ArrowUpRight size={13} color={isMono ? '#FAF7F2' : '#818CF8'} />
+                <ArrowUpRight size={13} color={isMono ? '#0B0C0E' : '#4F46E5'} />
               </div>
             </div>
 
@@ -1218,13 +1204,14 @@ export const HealthScreen: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: '2px' }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
                 <span
+                  className="aurel-metric-num"
                   style={{
                     fontSize: '32px',
-                    fontWeight: 300,
+                    fontWeight: 500,
                     letterSpacing: '-1px',
-                    color: '#FAF7F2',
+                    color: '#0B0C0E',
                     lineHeight: 1,
-                    fontFamily: 'var(--font-display, -apple-system, BlinkMacSystemFont)',
+                    fontFamily: 'var(--font-display, Inter, -apple-system, BlinkMacSystemFont)',
                   }}
                 >
                   {hasSleepData ? fmtDuration(totalMin) : '--'}
@@ -1238,11 +1225,11 @@ export const HealthScreen: React.FC = () => {
                       style={{
                         fontSize: '11px',
                         fontWeight: 600,
-                        color: isMono ? '#FAF7F2' : '#A5B4FC',
+                        color: isMono ? '#0B0C0E' : '#4F46E5',
                         padding: '3px 8px',
                         borderRadius: '8px',
-                        background: 'rgba(255, 255, 255, 0.06)',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        background: '#F5F5F7',
+                        border: '1px solid rgba(11, 12, 14, 0.08)',
                       }}
                     >
                       {efficiencyPct}% {language === 'fr' ? 'efficace' : 'eff.'}
@@ -1253,11 +1240,11 @@ export const HealthScreen: React.FC = () => {
                       style={{
                         fontSize: '11px',
                         fontWeight: 700,
-                        color: isMono ? '#FAF7F2' : '#818CF8',
+                        color: isMono ? '#0B0C0E' : '#4F46E5',
                         padding: '3px 8px',
                         borderRadius: '8px',
-                        background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(129, 140, 248, 0.18)',
-                        border: isMono ? '1px solid rgba(255, 255, 255, 0.18)' : '1px solid rgba(129, 140, 248, 0.4)',
+                        background: isMono ? '#F5F5F7' : 'rgba(99, 102, 241, 0.12)',
+                        border: isMono ? '1px solid rgba(11, 12, 14, 0.08)' : '1px solid rgba(79, 70, 229, 0.25)',
                       }}
                     >
                       {sleepScore}/100

@@ -1,67 +1,70 @@
 :root {
-  /* True Pitch-Black OLED Editorial Theme */
-  --bg-deep: #000000;
-  --bg-canvas: #000000;
-  --bg-studio: #000000;
-  --bg-surface: #050506;
-  --bg-card: #040405;
-  --bg-card-hover: #0B0B0D;
-  --bg-card-elevated: #08080A;
+  /* Aurel SiteWeb Editorial Light-First DA (aurelring.com) */
+  --bg-deep: #FFFFFF;
+  --bg-canvas: #FFFFFF;
+  --bg-studio: #F5F5F7;
+  --bg-surface: #F5F5F7;
+  --bg-card: #FFFFFF;
+  --bg-card-hover: #F9FAFB;
+  --bg-card-elevated: #FFFFFF;
 
-  /* Hairline Specular Borders & Pure OLED Glass */
-  --border-subtle: rgba(255, 255, 255, 0.11);
-  --border-medium: rgba(255, 255, 255, 0.22);
-  --border-focus: rgba(217, 249, 112, 0.55);
+  /* Hairline Specular Borders & Apple Editorial Glass */
+  --border-subtle: rgba(11, 12, 14, 0.08);
+  --border-medium: rgba(11, 12, 14, 0.14);
+  --border-focus: rgba(0, 113, 227, 0.45);
 
-  /* Glassmorphism — Pitch-Black OLED Frosted Material */
-  --glass-fill: rgba(0, 0, 0, 0.86);
-  --glass-border: rgba(255, 255, 255, 0.13);
-  --glass-blur: 28px;
-  --glass-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  /* Liquid Glass — Light Editorial Frosted Material (aurelring.com) */
+  --glass-fill: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(11, 12, 14, 0.08);
+  --glass-blur: 18px;
+  --glass-bevel: inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
 
-  /* Typography Colors — Warm Ivory Hierarchy */
-  --text-primary: #FAF7F2;
-  --text-secondary: rgba(242, 234, 225, 0.68);
-  --text-tertiary: rgba(242, 234, 225, 0.45);
-  --text-quaternary: rgba(242, 234, 225, 0.26);
+  /* Typography Colors — Apple Editorial Deep Ink Hierarchy */
+  --text-primary: #0B0C0E;
+  --text-secondary: #667085;
+  --text-tertiary: #98A2B3;
+  --text-quaternary: rgba(11, 12, 14, 0.32);
 
-  /* Typography Fonts */
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Plus Jakarta Sans', sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', sans-serif;
+  /* Typography Fonts — Inter / SF Pro Display */
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
   --font-mono: -apple-system, BlinkMacSystemFont, 'SF Mono', 'JetBrains Mono', monospace;
 
-  /* Bioluminescent Accents */
-  --accent-lime: #D9F970;
-  --accent-orchid: #D946EF;
-  --accent-amber: #FB923C;
-  --accent-cyan: #A5F3FC;
-  --accent-white: #FAF7F2;
-  --accent-tint: rgba(217, 249, 112, 0.14);
-  --accent-green: #D9F970;
-  --accent-red: #FF5A52;
-  --accent-warn: #FB923C;
+  /* Brand & Biometric Accents */
+  --accent-sky: #007C93;
+  --accent-blue: #0071E3;
+  --accent-cobalt: #112BAF;
+  --accent-lime: #65A30D;
+  --accent-orchid: #C026D3;
+  --accent-amber: #EA580C;
+  --accent-cyan: #0284C7;
+  --accent-white: #FFFFFF;
+  --accent-tint: rgba(17, 17, 17, 0.06);
+  --accent-green: #059669;
+  --accent-red: #EF4444;
+  --accent-warn: #F59E0B;
 
-  /* Accent Mapping */
-  --bordeaux-raw: #241D18;
-  --bordeaux: #D9F970;
-  --bordeaux-light: #E6FF96;
-  --bordeaux-deep: #17120F;
-  --bordeaux-gradient: linear-gradient(135deg, #332922 0%, #1A1411 100%);
-  --bordeaux-soft: rgba(217, 249, 112, 0.12);
-  --bordeaux-border: rgba(217, 249, 112, 0.3);
+  /* Luxury Accents */
+  --bordeaux-raw: #F5F5F7;
+  --bordeaux: #111111;
+  --bordeaux-light: #28292D;
+  --bordeaux-deep: #F2F4F7;
+  --bordeaux-gradient: linear-gradient(135deg, #1D1D1F 0%, #0B0C0E 100%);
+  --bordeaux-soft: rgba(11, 12, 14, 0.06);
+  --bordeaux-border: rgba(11, 12, 14, 0.12);
 
-  --gold: #D9F970;
-  --gold-light: #E8FFA3;
-  --gold-deep: #1A1512;
-  --gold-gradient: linear-gradient(135deg, #D9F970 0%, #9BC432 100%);
-  --gold-soft: rgba(217, 249, 112, 0.12);
-  --gold-border: rgba(217, 249, 112, 0.28);
+  --gold: #D9B65C;
+  --gold-light: #FAECC0;
+  --gold-deep: #7C5B18;
+  --gold-gradient: linear-gradient(135deg, #D9B65C 0%, #B89135 100%);
+  --gold-soft: rgba(217, 182, 92, 0.14);
+  --gold-border: rgba(217, 182, 92, 0.35);
 
   /* Motion Physics (Apple HIG Springs) */
   --spring-snappy: cubic-bezier(0.16, 1, 0.3, 1);
   --spring-gentle: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-quick: 240ms;
-  --duration-medium: 380ms;
+  --duration-quick: 220ms;
+  --duration-medium: 360ms;
 
   /* Safe Area Defaults */
   --safe-top: env(safe-area-inset-top, 47px);

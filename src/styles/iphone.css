@@ -13,7 +13,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  background: #000000;
+  background: #FFFFFF;
   padding: 0;
   margin: 0;
   box-sizing: border-box;
@@ -48,7 +48,8 @@
 .app-top {
   flex-shrink: 0;
   padding-top: max(8px, env(safe-area-inset-top));
-  background: #000000;
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid rgba(11, 12, 14, 0.05);
   position: relative;
   z-index: 80;
 }
@@ -92,7 +93,7 @@ select {
 @media (max-width: 500px) {
   .studio-viewport {
     padding: 0;
-    background: #000000;
+    background: #FFFFFF;
     justify-content: flex-start;
   }
 
