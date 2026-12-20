@@ -3,6 +3,50 @@ import { calculateTargetStrain } from './covytaChatBot';
 
 const PRISM_GEMINI_KEY_STORAGE = 'vyta_gemini_api_key';
 const DEFAULT_GEMINI_KEY = 'AQ.Ab8RN6K8tuI674qFgJDFcJocIrMkR8Wt9fJku-9f9rUSMJzRrw';
+const AURELIUS_MEMORY_STORAGE = 'aurelius_user_memory_v1';
+
+interface AureliusMemoryNote {
+  date: string;
+  text: string;
+}
+
+const HEALTH_MEMORY_REGEX =
+  /\b(crampe|crampes|douleur|douleurs|mal\s+a[ux]?|blessure|bless[ée]|entorse|tendinite|courbature|d[ée]chirure|claquage|contracture|mollet|genou|dos|cheville|épaule|epaule|nuque|t[êe]te|migraine|fi[èe]vre|grippe|rhume|toux|angine|fatigue|insomnie|stress|anxi[ée]t[ée]|allergie|asthme|m[ée]dicament|traitement|op[ée]ration|chirurgie|fracture|cramp|pain|injury|sore|calf|knee|back|headache|fever|sick|flu|medication)\b/i;
+
+function loadAureliusMemory(): AureliusMemoryNote[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(AURELIUS_MEMORY_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-20) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordAureliusMemoryFromPrompt(prompt: string): AureliusMemoryNote[] {
+  const existing = loadAureliusMemory();
+  const clean = prompt.trim().replace(/\s+/g, ' ');
+  if (!clean || clean.length < 4) return existing;
+  // Ignore pure questions asking what the problem was (don't pollute memory with "j'avais quoi comme problème")
+  const isRecallQuestion = /^(j['’]avais\s+quoi|c['’]est\s+quelle|quel\s+était|tu\s+te\s+rappelle|what\s+was\s+my)/i.test(clean);
+  if (isRecallQuestion) return existing;
+
+  if (HEALTH_MEMORY_REGEX.test(clean)) {
+    const today = new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+    const clipped = clean.length > 180 ? `${clean.slice(0, 177)}...` : clean;
+    const duplicate = existing.some((n) => n.text.toLowerCase() === clipped.toLowerCase());
+    if (!duplicate) {
+      const updated = [...existing, { date: today, text: clipped }].slice(-20);
+      try {
+        localStorage.setItem(AURELIUS_MEMORY_STORAGE, JSON.stringify(updated));
+      } catch (_) {}
+      return updated;
+    }
+  }
+  return existing;
+}
 
 let cachedWorkingModel: string | null = null;
 
@@ -193,7 +237,7 @@ export interface PrismResponseResult {
 /**
  * Construit le prompt système clinique de Prism avec toute la télémétrie des 8 biométries
  */
-function buildPrismSystemPrompt(ctx: PrismPromptContext): string {
+function buildPrismSystemPrompt(ctx: PrismPromptContext, memoryNotes: AureliusMemoryNote[]): string {
   const { profile, dayData, dayName, isToday, language } = ctx;
   const isEn = language === 'en';
   const strain = calculateTargetStrain(dayData.score);
@@ -207,6 +251,18 @@ function buildPrismSystemPrompt(ctx: PrismPromptContext): string {
   const isFemale = profile.sex === 'femme';
 
   const isZeroState = dayData.score === 0 && (dayData.bpm === 0 || dayData.steps === 0);
+  const memoryBlockEn =
+    memoryNotes.length > 0
+      ? `\n\nUSER PERSONAL HEALTH NOTES (exact words reported by the user — ALWAYS honor exact symptom names like "cramp", never invent a tear or different injury):\n${memoryNotes
+          .map((n) => `• [${n.date}] "${n.text}"`)
+          .join('\n')}`
+      : '';
+  const memoryBlockFr =
+    memoryNotes.length > 0
+      ? `\n\nMÉMOIRE PERSONNELLE DE L'UTILISATEUR (mots exacts confiés par l'utilisateur — utilise TOUJOURS ses termes exacts, ex: s'il a dit « crampe », dis « crampe », n'invente jamais « déchirure » ou « cicatrisation ») :\n${memoryNotes
+          .map((n) => `• [${n.date}] « ${n.text} »`)
+          .join('\n')}`
+      : '';
 
   if (isEn) {
     return `You are "Aurelius" (AURELIUS), the embedded biological intelligence and performance coach for the "Aurel Ring One" smart ring by Aurel Labs LLC (New Mexico, USA).
@@ -232,7 +288,7 @@ CURRENT REAL-TIME BIOMETRICS (${dayName}, ${isToday ? 'Today' : 'Archive'}):
 • Skin Temp Deviation: ${dayData.tempDelta > 0 ? '+' : ''}${dayData.tempDelta} °C
 • Blood Oxygen (SpO2): ${dayData.spo2 || 98} %
 • Recommended Exertion (Target Strain): ${strain.label} (${strain.min} to ${strain.max} / 21)
-• Activity: ${dayData.steps.toLocaleString()} steps, ${dayData.distanceKm} km, ${dayData.activeKcal} kcal.`;
+• Activity: ${dayData.steps.toLocaleString()} steps, ${dayData.distanceKm} km, ${dayData.activeKcal} kcal.${memoryBlockEn}`;
   }
 
   return `Tu es "Aurelius" (AURELIUS), l'intelligence biologique embarquée et coach de santé & performance de la bague connectée "Aurel Ring One" créée par Aurel Labs LLC (New Mexico, USA).
@@ -262,7 +318,7 @@ DONNÉES BIOMÉTRIQUES EN TEMPS RÉEL (${dayName}, ${isToday ? "Aujourd'hui" : "
 • Niveau d'effort recommandé aujourd'hui : ${strain.label} (${strain.min} à ${strain.max} / 21)
 ${isFemale ? `• Physiologie Féminine : Suivi du cycle hormonal actif.` : ''}
 • Statut immunitaire : ${dayData.anomaly ? `Attention: variation thermique inhabituelle (${dayData.anomaly.tempDelta > 0 ? '+' : ''}${dayData.anomaly.tempDelta}°C) et baisse de VFC.` : 'Biomarqueurs stables, système immunitaire au repos.'}
-${isZeroState ? `[Note : La bague vient d'être synchronisée, encourage l'utilisateur avec ses premières mesures.]` : ''}`;
+${isZeroState ? `[Note : La bague vient d'être synchronisée, encourage l'utilisateur avec ses premières mesures.]` : ''}${memoryBlockFr}`;
 }
 
 /**
@@ -280,26 +336,45 @@ export async function queryPrismAI(ctx: PrismPromptContext): Promise<PrismRespon
     };
   }
 
-  const systemInstruction = buildPrismSystemPrompt(ctx);
+  // Enregistre aussi tout symptôme/événement santé présent dans l'historique ou le message actuel
+  if (ctx.conversationHistory && ctx.conversationHistory.length > 0) {
+    for (const msg of ctx.conversationHistory) {
+      if (msg.sender === 'user' && msg.text) {
+        recordAureliusMemoryFromPrompt(msg.text);
+      }
+    }
+  }
+  const memoryNotes = recordAureliusMemoryFromPrompt(ctx.prompt);
+  const systemInstruction = buildPrismSystemPrompt(ctx, memoryNotes);
 
   const contents: any[] = [];
   if (ctx.conversationHistory && ctx.conversationHistory.length > 0) {
-    const recent = ctx.conversationHistory.slice(-6);
-    let expectedRole: 'user' | 'model' = 'user';
+    const recent = ctx.conversationHistory.slice(-40);
     for (const msg of recent) {
-      if (!msg.text || !msg.text.trim()) continue;
-      const role = msg.sender === 'user' ? 'user' : 'model';
-      if (role === expectedRole) {
+      const text = msg.text?.trim();
+      if (!text) continue;
+      const role: 'user' | 'model' = msg.sender === 'user' ? 'user' : 'model';
+      // Gemini exige que l'historique commence par 'user'
+      if (contents.length === 0 && role === 'model') continue;
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === role) {
+        // Fusionne proprement deux messages consécutifs du même rôle sans rien perdre
+        prev.parts[0].text = `${prev.parts[0].text}\n${text}`;
+      } else {
         contents.push({
           role,
-          parts: [{ text: msg.text.trim() }],
+          parts: [{ text }],
         });
-        expectedRole = expectedRole === 'user' ? 'model' : 'user';
       }
     }
-    // S'assurer que le dernier message de l'historique n'est pas 'user'
-    if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
-      contents.pop();
+    // Si le dernier message d'historique est déjà le même prompt utilisateur, on évite le doublon
+    const last = contents[contents.length - 1];
+    if (last && last.role === 'user') {
+      if (last.parts[0].text === ctx.prompt.trim()) {
+        contents.pop();
+      } else {
+        contents.push({ role: 'model', parts: [{ text: 'Bien noté.' }] });
+      }
     }
   }
 
@@ -361,8 +436,8 @@ export async function queryPrismAI(ctx: PrismPromptContext): Promise<PrismRespon
             parts: [{ text: systemInstruction }],
           },
           generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 1200,
+            temperature: 0.55,
+            maxOutputTokens: 4096,
           },
         }),
       }, 10000);
