@@ -611,28 +611,34 @@ export const CycleScreen: React.FC = () => {
           ----------------------------------------------------------------------- */}
       {!isConfigured && (
         <div
+          className="aurel-bento-card"
           style={{
-            background: 'linear-gradient(135deg, rgba(43, 4, 4, 0.75) 0%, rgba(20, 2, 2, 0.95) 100%)',
-            border: '1.5px solid #2b0404',
-            borderRadius: '20px',
-            padding: '14px 16px',
+            background: 'radial-gradient(ellipse at 50% 115%, rgba(244, 63, 94, 0.28) 0%, rgba(190, 18, 60, 0.10) 46%, rgba(10, 10, 12, 0.96) 78%), #0A0A0C',
+            borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+            borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+            borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+            borderBottom: '1.5px solid rgba(244, 63, 94, 0.65)',
+            borderRadius: '26px',
+            padding: '16px 18px',
             marginTop: '8px',
             marginBottom: '4px',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px',
             animation: 'fadeIn 240ms ease-out',
-            boxShadow: '0 8px 30px rgba(43, 4, 4, 0.5)',
+            boxShadow: '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 20px rgba(244, 63, 94, 0.15)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sparkles size={16} color="#C44558" />
-            <h3 style={{ fontSize: '14.5px', fontWeight: 800, color: '#FFFFFF', margin: 0 }}>
+            <div className="aurel-icon-orb" style={{ width: '28px', height: '28px', background: 'rgba(244, 63, 94, 0.16)', border: '1px solid rgba(244, 63, 94, 0.4)' }}>
+              <Sparkles size={14} color="#FB7185" />
+            </div>
+            <h3 style={{ fontSize: '14.5px', fontWeight: 700, color: '#FAF7F2', margin: 0, letterSpacing: '-0.01em' }}>
               {isEn ? 'Predict your menstrual cycle' : 'Prédire votre cycle menstruel'}
             </h3>
           </div>
 
-          <p style={{ margin: 0, fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.85)', lineHeight: 1.4 }}>
+          <p style={{ margin: 0, fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.72)', lineHeight: 1.45 }}>
             {isEn
               ? 'No cycle data recorded yet. Provide 3 quick details so Aurel can predict your phases, ovulation, and next period.'
               : 'Aucune donnée enregistrée pour le moment. Renseignez 3 informations simples pour qu’Aurel prévoie vos phases, votre ovulation et vos prochaines règles.'}
@@ -646,15 +652,15 @@ export const CycleScreen: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              background: 'linear-gradient(135deg, #420808 0%, #2b0404 100%)',
-              border: '1px solid #731724',
+              background: 'rgba(244, 63, 94, 0.18)',
+              border: '1px solid rgba(251, 113, 133, 0.45)',
               borderRadius: '999px',
-              padding: '7px 14px',
-              color: '#FFFFFF',
+              padding: '8px 15px',
+              color: '#FAF7F2',
               fontSize: '11.5px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(43, 4, 4, 0.6)',
+              boxShadow: '0 4px 16px rgba(244, 63, 94, 0.22)',
               transition: 'transform 160ms ease',
             }}
           >

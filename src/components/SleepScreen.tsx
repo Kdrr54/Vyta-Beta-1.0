@@ -286,13 +286,17 @@ export const SleepScreen: React.FC = () => {
         {!hasSlept ? (
           /* État compact quand aucune nuit n'est encore enregistrée (Évite le grand trou noir et le défilement inutile) */
           <div
+            className="aurel-bento-card"
             style={{
               width: '100%',
-              padding: '16px 18px',
-              borderRadius: '20px',
-              background: 'linear-gradient(180deg, #13141F 0%, #0D0E16 100%)',
-              border: '1px solid rgba(167, 139, 250, 0.22)',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+              padding: '18px 20px',
+              borderRadius: '26px',
+              background: 'radial-gradient(ellipse at 50% 115%, rgba(129, 140, 248, 0.26) 0%, rgba(99, 102, 241, 0.08) 45%, rgba(10, 10, 12, 0.96) 78%), #0A0A0C',
+              borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+              borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+              borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+              borderBottom: '1.5px solid rgba(129, 140, 248, 0.65)',
+              boxShadow: '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 20px rgba(129, 140, 248, 0.16)',
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
@@ -374,14 +378,18 @@ export const SleepScreen: React.FC = () => {
           <>
             {/* 2. HERO SCORE & SOMMEIL RÉPARATEUR (STYLE ÉPURÉ OURA / APPLE HEALTH) */}
             <div
+              className="aurel-bento-card"
               style={{
                 position: 'relative',
                 width: '100%',
                 padding: '20px 22px',
-                borderRadius: '24px',
-                background: 'linear-gradient(180deg, #13141F 0%, #0D0E16 100%)',
-                border: '1px solid rgba(167, 139, 250, 0.22)',
-                boxShadow: '0 10px 30px rgba(0, 0, 0, 0.55), 0 0 20px rgba(167, 139, 250, 0.1)',
+                borderRadius: '26px',
+                background: 'radial-gradient(ellipse at 50% 115%, rgba(129, 140, 248, 0.30) 0%, rgba(99, 102, 241, 0.10) 45%, rgba(10, 10, 12, 0.96) 78%), #0A0A0C',
+                borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+                borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+                borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+                borderBottom: '1.5px solid rgba(129, 140, 248, 0.72)',
+                boxShadow: '0 16px 36px rgba(0, 0, 0, 0.58), 0 4px 22px rgba(129, 140, 248, 0.18)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '16px',
@@ -1095,166 +1103,203 @@ export const SleepScreen: React.FC = () => {
             {isEn ? 'Nocturnal Biometrics' : 'Biomarqueurs Nocturnes'}
           </span>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            {/* Creux Cardiaque */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            {/* Creux Cardiaque — Crimson Glow */}
             <div
-              className="aurel-bento-card aurel-bento-mono"
+              className="aurel-bento-card"
               onClick={() => openMetricDetail('bpm')}
               role="button"
               tabIndex={0}
               style={{
-                borderRadius: '20px',
-                padding: '14px 15px',
+                borderRadius: '24px',
+                padding: '15px 15px 14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: '10px',
+                background: 'radial-gradient(ellipse at 50% 112%, rgba(255, 69, 58, 0.30) 0%, rgba(220, 38, 38, 0.10) 45%, rgba(10, 10, 12, 0.95) 78%), #0A0A0C',
+                borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+                borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+                borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+                borderBottom: '1.5px solid rgba(255, 69, 58, 0.68)',
+                boxShadow: '0 12px 26px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(255, 69, 58, 0.14)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <span style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.78)', fontWeight: 600, letterSpacing: '0.01em' }}>
                   {isEn ? 'Resting Nadir' : 'Creux Cardiaque'}
                 </span>
-                <Heart size={13} color="#FF453A" fill="#FF453A" />
+                <div className="aurel-icon-orb" style={{ width: '28px', height: '28px', background: 'rgba(255, 69, 58, 0.16)', border: '1px solid rgba(255, 69, 58, 0.38)' }}>
+                  <Heart size={13} color="#FF453A" fill="rgba(255, 69, 58, 0.3)" />
+                </div>
               </div>
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '28px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalBpmVal !== null ? nocturnalBpmVal : '--'}
                   </span>
                   <span style={{ fontSize: '10.5px', color: '#FF453A', fontWeight: 600 }}>BPM</span>
                 </div>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(255, 162, 154, 0.78)', marginTop: '4px', display: 'block', fontWeight: 500 }}>
                   {nocturnalBpmVal !== null ? (isEn ? 'Lowest BPM' : 'Minimum au repos') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
             </div>
 
-            {/* VRC Nocturne */}
+            {/* VRC Nocturne — Lime Glow */}
             <div
-              className="aurel-bento-card aurel-bento-mono"
+              className="aurel-bento-card"
               onClick={() => openMetricDetail('hrv')}
               role="button"
               tabIndex={0}
               style={{
-                borderRadius: '20px',
-                padding: '14px 15px',
+                borderRadius: '24px',
+                padding: '15px 15px 14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: '10px',
+                background: 'radial-gradient(ellipse at 50% 112%, rgba(217, 249, 112, 0.30) 0%, rgba(132, 204, 22, 0.10) 45%, rgba(10, 10, 12, 0.95) 78%), #0A0A0C',
+                borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+                borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+                borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+                borderBottom: '1.5px solid rgba(217, 249, 112, 0.68)',
+                boxShadow: '0 12px 26px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(217, 249, 112, 0.14)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <span style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.78)', fontWeight: 600, letterSpacing: '0.01em' }}>
                   {isEn ? 'Nightly HRV' : 'VRC Nocturne'}
                 </span>
-                <Activity size={13} color="#D9F970" />
+                <div className="aurel-icon-orb" style={{ width: '28px', height: '28px', background: 'rgba(217, 249, 112, 0.15)', border: '1px solid rgba(217, 249, 112, 0.38)' }}>
+                  <Activity size={13} color="#D9F970" />
+                </div>
               </div>
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '28px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalHrvVal !== null ? nocturnalHrvVal : '--'}
                   </span>
                   <span style={{ fontSize: '10.5px', color: '#D9F970', fontWeight: 600 }}>ms</span>
                 </div>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(217, 249, 112, 0.78)', marginTop: '4px', display: 'block', fontWeight: 500 }}>
                   {nocturnalHrvVal !== null ? (isEn ? 'Parasympathetic' : 'Équilibre nerveux') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
             </div>
 
-            {/* Fréquence Respiratoire Nocturne */}
+            {/* Fréquence Respiratoire Nocturne — Sky Glow */}
             <div
-              className="aurel-bento-card aurel-bento-mono"
+              className="aurel-bento-card"
               onClick={() => openMetricDetail('resp')}
               role="button"
               tabIndex={0}
               style={{
-                borderRadius: '20px',
-                padding: '14px 15px',
+                borderRadius: '24px',
+                padding: '15px 15px 14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: '10px',
+                background: 'radial-gradient(ellipse at 50% 112%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.10) 45%, rgba(10, 10, 12, 0.95) 78%), #0A0A0C',
+                borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+                borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+                borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+                borderBottom: '1.5px solid rgba(56, 189, 248, 0.65)',
+                boxShadow: '0 12px 26px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(56, 189, 248, 0.14)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <span style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.78)', fontWeight: 600, letterSpacing: '0.01em' }}>
                   {isEn ? 'Respiratory Rate' : 'Fréquence Resp.'}
                 </span>
-                <Wind size={13} color="#38BDF8" />
+                <div className="aurel-icon-orb" style={{ width: '28px', height: '28px', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.38)' }}>
+                  <Wind size={13} color="#38BDF8" />
+                </div>
               </div>
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '28px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalRespVal !== null ? nocturnalRespVal : '--'}
                   </span>
                   <span style={{ fontSize: '10.5px', color: '#38BDF8', fontWeight: 600 }}>RPM</span>
                 </div>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(125, 211, 252, 0.78)', marginTop: '4px', display: 'block', fontWeight: 500 }}>
                   {nocturnalRespVal !== null ? (isEn ? 'Nocturnal RSA' : 'Ventilation calme') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
             </div>
 
-            {/* SpO2 Nocturne */}
+            {/* SpO2 Nocturne — Fuchsia Glow */}
             <div
-              className="aurel-bento-card aurel-bento-mono"
+              className="aurel-bento-card"
               onClick={() => openMetricDetail('spo2')}
               role="button"
               tabIndex={0}
               style={{
-                borderRadius: '20px',
-                padding: '14px 15px',
+                borderRadius: '24px',
+                padding: '15px 15px 14px 15px',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 gap: '10px',
+                background: 'radial-gradient(ellipse at 50% 112%, rgba(232, 121, 249, 0.28) 0%, rgba(192, 38, 211, 0.10) 45%, rgba(10, 10, 12, 0.95) 78%), #0A0A0C',
+                borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+                borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+                borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+                borderBottom: '1.5px solid rgba(232, 121, 249, 0.65)',
+                boxShadow: '0 12px 26px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(232, 121, 249, 0.14)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.56)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <span style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.78)', fontWeight: 600, letterSpacing: '0.01em' }}>
                   {isEn ? 'Oxygenation' : 'SpO2 Nocturne'}
                 </span>
-                <Droplets size={13} color="#38BDF8" fill="rgba(56, 189, 248, 0.35)" />
+                <div className="aurel-icon-orb" style={{ width: '28px', height: '28px', background: 'rgba(232, 121, 249, 0.15)', border: '1px solid rgba(232, 121, 249, 0.38)' }}>
+                  <Droplets size={13} color="#E879F9" fill="rgba(232, 121, 249, 0.3)" />
+                </div>
               </div>
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                  <span className="aurel-metric-num" style={{ fontSize: '26px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
+                  <span className="aurel-metric-num" style={{ fontSize: '28px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
                     {nocturnalSpo2Val !== null ? nocturnalSpo2Val : '--'}
                   </span>
-                  <span style={{ fontSize: '10.5px', color: '#38BDF8', fontWeight: 600 }}>%</span>
+                  <span style={{ fontSize: '10.5px', color: '#E879F9', fontWeight: 600 }}>%</span>
                 </div>
-                <span style={{ fontSize: '10px', color: 'rgba(250, 247, 242, 0.48)', marginTop: '3px', display: 'block' }}>
+                <span style={{ fontSize: '10px', color: 'rgba(240, 171, 252, 0.78)', marginTop: '4px', display: 'block', fontWeight: 500 }}>
                   {nocturnalSpo2Val !== null ? (isEn ? 'Normal saturation' : 'Oxygénation calme') : (isEn ? 'Awaiting night' : 'En attente')}
                 </span>
               </div>
             </div>
 
-            {/* Creux Thermique */}
+            {/* Creux Thermique — Amber Glow */}
             <div
-              className="aurel-bento-card aurel-bento-mono"
+              className="aurel-bento-card"
               onClick={() => openMetricDetail('temp')}
               role="button"
               tabIndex={0}
               style={{
                 gridColumn: 'span 2',
-                borderRadius: '20px',
-                padding: '14px 16px',
+                borderRadius: '24px',
+                padding: '15px 17px',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                transition: 'border-color 0.2s ease',
+                background: 'radial-gradient(ellipse at 50% 118%, rgba(251, 191, 36, 0.28) 0%, rgba(217, 119, 6, 0.10) 45%, rgba(10, 10, 12, 0.95) 78%), #0A0A0C',
+                borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+                borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+                borderRight: '1px solid rgba(255, 248, 240, 0.12)',
+                borderBottom: '1.5px solid rgba(251, 191, 36, 0.65)',
+                boxShadow: '0 12px 26px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(251, 191, 36, 0.14)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

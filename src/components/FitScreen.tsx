@@ -1712,9 +1712,13 @@ export const FitScreen: React.FC = () => {
     <>
       <div className="screen-content" style={isLiveRunningViewOpen ? { display: 'none' } : undefined}>
       {/* Title */}
-      <div style={{ paddingTop: '10px' }}>
-        <span className="header-subtitle">Performance & Effort</span>
-        <h1 className="header-title">Fit</h1>
+      <div style={{ paddingTop: '8px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <div>
+          <span className="header-subtitle">{isEn ? 'Performance & Effort' : 'Performance & Effort'}</span>
+          <h1 className="header-title" style={{ marginTop: '2px', letterSpacing: '-0.03em' }}>
+            {isEn ? 'Activity' : 'Activité'}
+          </h1>
+        </div>
       </div>
 
       {/* 3-Section Segmented Control (Pas, Course, Musculation) */}

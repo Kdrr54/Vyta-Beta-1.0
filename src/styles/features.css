@@ -803,13 +803,17 @@
    6. MODULE CYCLE FÉMININ & TEMPÉRATURE BASALE
    -------------------------------------------------------------------------- */
 .cycle-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.05) 0%, rgba(10, 10, 12, 0.96) 76%), #0A0A0C;
+  border-top: 1px solid rgba(255, 248, 240, 0.14);
+  border-left: 1px solid rgba(255, 248, 240, 0.09);
+  border-right: 1px solid rgba(255, 248, 240, 0.09);
+  border-bottom: 1px solid rgba(255, 248, 240, 0.12);
+  border-radius: 24px;
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
 .cycle-top {
@@ -1139,30 +1143,34 @@
    -------------------------------------------------------------------------- */
 .segmented-control {
   display: flex;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 3px;
-  border-radius: 12px;
-  gap: 2px;
+  background: rgba(16, 16, 20, 0.92);
+  border: 1px solid rgba(255, 248, 240, 0.10);
+  padding: 4px;
+  border-radius: 999px;
+  gap: 3px;
   margin-bottom: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 22px rgba(0, 0, 0, 0.45);
 }
 
 .segmented-btn {
   flex: 1;
-  padding: 8px 4px;
-  border-radius: 9px;
+  padding: 9px 6px;
+  border-radius: 999px;
   border: none;
   background: transparent;
-  color: var(--text-secondary);
-  font-size: 11.5px;
+  color: rgba(250, 247, 242, 0.58);
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: pointer;
-  transition: all var(--duration-quick) ease;
+  transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .segmented-btn.active {
-  background: rgba(255, 255, 255, 0.15);
-  color: #FFFFFF;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.10) 100%);
+  color: #FAF7F2;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 /* Apple Maps Dark Mode Workout Map Card */
@@ -1340,13 +1348,17 @@
 
 /* Live GPS Run Controller Card */
 .run-control-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  padding: 16px 18px;
+  background: radial-gradient(ellipse at 50% 115%, rgba(252, 82, 0, 0.14) 0%, rgba(10, 10, 12, 0.96) 72%), #0A0A0C;
+  border-top: 1px solid rgba(255, 248, 240, 0.15);
+  border-left: 1px solid rgba(255, 248, 240, 0.10);
+  border-right: 1px solid rgba(255, 248, 240, 0.10);
+  border-bottom: 1.5px solid rgba(252, 82, 0, 0.45);
+  border-radius: 26px;
+  padding: 18px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(252, 82, 0, 0.10);
 }
 
 .run-control-header {
@@ -1593,13 +1605,17 @@
 }
 
 .gym-exercise-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.05) 0%, rgba(10, 10, 12, 0.96) 76%), #0A0A0C;
+  border-top: 1px solid rgba(255, 248, 240, 0.14);
+  border-left: 1px solid rgba(255, 248, 240, 0.09);
+  border-right: 1px solid rgba(255, 248, 240, 0.09);
+  border-bottom: 1px solid rgba(255, 248, 240, 0.12);
+  border-radius: 24px;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.48);
 }
 
 .gym-exercise-header {
@@ -3219,15 +3235,19 @@ html:has(.modal-backdrop) {
    GYM SESSIONS LIST & SESSION TAB NAVIGATION
    -------------------------------------------------------------------------- */
 .gym-session-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  padding: 16px;
+  background: radial-gradient(ellipse at 50% 115%, rgba(217, 249, 112, 0.10) 0%, rgba(10, 10, 12, 0.96) 74%), #0A0A0C;
+  border-top: 1px solid rgba(255, 248, 240, 0.15);
+  border-left: 1px solid rgba(255, 248, 240, 0.10);
+  border-right: 1px solid rgba(255, 248, 240, 0.10);
+  border-bottom: 1.5px solid rgba(217, 249, 112, 0.35);
+  border-radius: 24px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   cursor: pointer;
   user-select: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
   transition: transform 200ms var(--spring-snappy), border-color 200ms ease, box-shadow 200ms ease;
 }
 
