@@ -48,7 +48,7 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
     return isEn ? `Detected ${dayStr} at ${hhmm}` : `Détectée le ${dayStr} à ${hhmm}`;
   }, [hasAnomaly, anomaly, isEn]);
 
-  const accentColor = hasAnomaly ? '#DC2626' : (isMono ? '#0B0C0E' : '#059669');
+  const accentColor = hasAnomaly ? '#FF453A' : (isMono ? '#FAF7F2' : '#34D399');
   const compactStatusLabel = !hasData
     ? '--'
     : hasAnomaly
@@ -83,21 +83,22 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
         borderRadius: '26px',
         overflow: 'hidden',
         background: hasAnomaly
-          ? 'radial-gradient(ellipse at 50% 115%, rgba(239, 68, 68, 0.16) 0%, rgba(239, 68, 68, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF'
+          ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 69, 58, 0.28) 0%, rgba(255, 45, 85, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)'
           : (isMono
-            ? '#FFFFFF'
-            : 'radial-gradient(ellipse at 50% 115%, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF'),
-        borderTop: '1px solid rgba(11, 12, 14, 0.08)',
-        borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
-        borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+            ? 'radial-gradient(ellipse at 50% 115%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(10, 10, 12, 0.96) 80%), #0A0A0C'
+            : 'radial-gradient(ellipse at 50% 115%, rgba(52, 211, 153, 0.25) 0%, rgba(16, 185, 129, 0.08) 42%, rgba(10, 10, 12, 0.95) 78%), rgba(10, 10, 12, 0.86)'),
+        // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
+        borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+        borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+        borderRight: '1px solid rgba(255, 248, 240, 0.12)',
         borderBottom: hasAnomaly
-          ? '1.5px solid rgba(220, 38, 38, 0.55)'
-          : (isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(5, 150, 105, 0.52)'),
+          ? '1.5px solid rgba(255, 69, 58, 0.65)'
+          : (isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(52, 211, 153, 0.65)'),
         boxShadow: hasAnomaly
-          ? '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(239, 68, 68, 0.10)'
+          ? '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.14)'
           : (isMono
-            ? '0 10px 26px rgba(11, 12, 14, 0.06)'
-            : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(16, 185, 129, 0.08)'),
+            ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
+            : '0 14px 32px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.14)'),
         userSelect: 'none',
       }}
     >
@@ -300,49 +301,49 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
           flexDirection: 'column',
           justifyContent: 'space-between',
           background: hasAnomaly
-            ? 'radial-gradient(ellipse at 50% 108%, rgba(239, 68, 68, 0.18) 0%, rgba(239, 68, 68, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF'
+            ? 'radial-gradient(ellipse at 50% 105%, rgba(255, 69, 58, 0.34) 0%, rgba(255, 45, 85, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'
             : (isMono
-              ? '#FFFFFF'
-              : 'radial-gradient(ellipse at 50% 108%, rgba(16, 185, 129, 0.17) 0%, rgba(16, 185, 129, 0.04) 48%, rgba(255, 255, 255, 0) 78%), #FFFFFF'),
-          borderTop: '1px solid rgba(11, 12, 14, 0.08)',
-          borderLeft: '1px solid rgba(11, 12, 14, 0.08)',
-          borderRight: '1px solid rgba(11, 12, 14, 0.08)',
+              ? '#050506'
+              : 'radial-gradient(ellipse at 50% 105%, rgba(52, 211, 153, 0.34) 0%, rgba(16, 185, 129, 0.12) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)'),
+          borderTop: '1px solid rgba(255, 248, 240, 0.16)',
+          borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
+          borderRight: '1px solid rgba(255, 248, 240, 0.12)',
           borderBottom: hasAnomaly
-            ? '1.5px solid rgba(220, 38, 38, 0.6)'
-            : (isMono ? '1.5px solid rgba(11, 12, 14, 0.22)' : '1.5px solid rgba(5, 150, 105, 0.55)'),
+            ? '1.5px solid rgba(255, 69, 58, 0.75)'
+            : (isMono ? '1px solid rgba(255, 255, 255, 0.1)' : '1.5px solid rgba(52, 211, 153, 0.72)'),
           boxShadow: hasAnomaly
-            ? '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(239, 68, 68, 0.10)'
+            ? '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(255, 69, 58, 0.2)'
             : (isMono
-              ? '0 10px 26px rgba(11, 12, 14, 0.06)'
-              : '0 10px 26px rgba(11, 12, 14, 0.06), 0 4px 16px rgba(16, 185, 129, 0.08)'),
+              ? '0 14px 30px rgba(0, 0, 0, 0.55)'
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(52, 211, 153, 0.18)'),
           userSelect: 'none',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#0B0C0E', lineHeight: 1.25 }}>
+          <span style={{ fontSize: '12.5px', fontWeight: 500, color: 'rgba(250, 247, 242, 0.9)', lineHeight: 1.25 }}>
             {isEn ? <>Immunity<br />Radar</> : <>Radar<br />d’Immunité</>}
           </span>
           <div
             className="aurel-icon-orb"
             style={{
               background: hasAnomaly
-                ? 'rgba(239, 68, 68, 0.12)'
-                : (isMono ? '#F5F5F7' : 'rgba(16, 185, 129, 0.12)'),
+                ? 'rgba(255, 69, 58, 0.18)'
+                : (isMono ? 'rgba(255, 255, 255, 0.07)' : 'rgba(52, 211, 153, 0.16)'),
               border: hasAnomaly
-                ? '1px solid rgba(239, 68, 68, 0.28)'
-                : (isMono ? '1px solid rgba(11, 12, 14, 0.10)' : '1px solid rgba(16, 185, 129, 0.26)'),
+                ? '1px solid rgba(255, 69, 58, 0.45)'
+                : (isMono ? '1px solid rgba(255, 255, 255, 0.14)' : '1px solid rgba(52, 211, 153, 0.4)'),
             }}
           >
             {hasAnomaly ? (
               <div
                 className="immunity-dot"
                 style={{
-                  backgroundColor: '#DC2626',
-                  boxShadow: '0 0 8px rgba(220, 38, 38, 0.55)',
+                  backgroundColor: '#FF453A',
+                  boxShadow: '0 0 10px rgba(255, 69, 58, 0.9)',
                 }}
               />
             ) : (
-              <ShieldCheck size={16} color={accentColor} strokeWidth={1.9} />
+              <ShieldCheck size={16} color={accentColor} strokeWidth={1.8} />
             )}
           </div>
         </div>
@@ -352,8 +353,8 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
             className="aurel-metric-num"
             style={{
               fontSize: compactStatusLabel.length > 5 ? '26px' : '30px',
-              fontWeight: 500,
-              color: hasAnomaly ? '#DC2626' : '#0B0C0E',
+              fontWeight: 300,
+              color: hasAnomaly ? '#FF6961' : '#FAF7F2',
               lineHeight: 1.05,
             }}
           >
@@ -365,16 +366,16 @@ export const ImmunityRadar: React.FC<ImmunityRadarProps> = ({ anomaly, hasHrv = 
         </div>
 
         <div style={{ position: 'relative', width: '100%', paddingTop: '8px', paddingBottom: '4px' }}>
-          <div style={{ width: '100%', height: '3.5px', background: 'rgba(11, 12, 14, 0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+          <div style={{ width: '100%', height: '3px', background: 'rgba(255, 255, 255, 0.12)', borderRadius: '3px', overflow: 'hidden' }}>
             <div
               style={{
                 width: `${progressPct}%`,
                 height: '100%',
                 borderRadius: '3px',
-                background: hasAnomaly ? '#DC2626' : (isMono ? '#0B0C0E' : '#10B981'),
+                background: hasAnomaly ? '#FF453A' : (isMono ? '#FAF7F2' : '#34D399'),
                 boxShadow: hasAnomaly
-                  ? '0 0 8px rgba(220, 38, 38, 0.35)'
-                  : (isMono ? 'none' : '0 0 8px rgba(16, 185, 129, 0.35)'),
+                  ? '0 0 10px rgba(255, 69, 58, 0.9)'
+                  : (isMono ? '0 0 8px rgba(255, 255, 255, 0.7)' : '0 0 10px rgba(52, 211, 153, 0.85)'),
                 transition: 'width 0.4s ease',
               }}
             />

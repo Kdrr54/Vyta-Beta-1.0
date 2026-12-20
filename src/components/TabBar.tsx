@@ -135,14 +135,14 @@ export const TabBar: React.FC = () => {
     >
       <div style={{ pointerEvents: 'auto', maxWidth: 'calc(100% - 16px)' }}>
         <LiquidNavbar
-          tone="light"
+          tone="dark"
           active={activeIndex}
           onChange={handleTabChange}
           items={navItems}
           compact={false}
           sound={false}
           style={{
-            boxShadow: '0 14px 36px rgba(11, 12, 14, 0.12), 0 2px 8px rgba(11, 12, 14, 0.05)',
+            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.7), 0 2px 10px rgba(0, 0, 0, 0.35)',
           }}
         />
       </div>
