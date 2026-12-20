@@ -3,11 +3,12 @@ import { GlassIconReveal } from '@/components/ui/liquid-glass-logo-reveal';
 
 interface AurelLaunchSplashProps {
   onDone: () => void;
+  readyPromise?: Promise<void>;
 }
 
 const AUREL_LOGO_SRC = '/apple-touch-icon.png';
 
-export const AurelLaunchSplash: React.FC<AurelLaunchSplashProps> = ({ onDone }) => {
+export const AurelLaunchSplash: React.FC<AurelLaunchSplashProps> = ({ onDone, readyPromise }) => {
   const [fading, setFading] = useState(false);
   const dismissedRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
@@ -23,14 +24,27 @@ export const AurelLaunchSplash: React.FC<AurelLaunchSplashProps> = ({ onDone }) 
     setFading(true);
     fadeTimerRef.current = window.setTimeout(() => {
       onDone();
-    }, 480);
+    }, 420);
   }, [onDone]);
 
   const handleRevealComplete = useCallback(() => {
     if (dismissedRef.current) return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    holdTimerRef.current = window.setTimeout(startFadeOut, reduceMotion ? 700 : 450);
-  }, [startFadeOut]);
+    const minHoldMs = reduceMotion ? 500 : 380;
+    const holdDone = new Promise<void>((resolve) => {
+      holdTimerRef.current = window.setTimeout(resolve, minHoldMs);
+    });
+    const waitReady = readyPromise
+      ? Promise.race([
+          readyPromise,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 900)),
+        ])
+      : Promise.resolve();
+
+    Promise.all([holdDone, waitReady]).then(() => {
+      startFadeOut();
+    });
+  }, [startFadeOut, readyPromise]);
 
   // Safety timeout so the splash never blocks the app even on fallback/slow devices
   useEffect(() => {

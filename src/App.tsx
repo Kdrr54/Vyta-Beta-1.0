@@ -5,6 +5,7 @@ import { AppHeader } from './components/AppHeader';
 import { TabBar } from './components/TabBar';
 import { HealthScreen } from './components/HealthScreen';
 import { AurelLaunchSplash } from './components/AurelLaunchSplash';
+import { preloadEntireApp } from './lib/appPreloader';
 import { TODAY_INDEX } from './data/health';
 import { installGlobalModalSheetDrag } from './hooks/useModalAnimation';
 
@@ -56,25 +57,27 @@ const AppInner: React.FC = () => {
     });
   }, [tab]);
 
-  // Préchargement silencieux en tâche de fond des onglets et modales fréquentes après le premier rendu
+  // Préchargement complet pendant l'animation de lancement (chunks + images GPU + onglets sans capteurs)
   React.useEffect(() => {
+    const preload = preloadEntireApp();
     if (!isPaired) return;
-    const prefetch = () => {
-      import('./components/SleepScreen');
-      import('./components/CalAiModal');
-      import('./components/FitScreen');
-      import('./components/CycleScreen');
-      import('./components/PrismModal');
-      import('./components/SettingsModal');
-      import('./components/MetricDetailModal');
+    let cancelled = false;
+    preload.then(() => {
+      if (cancelled) return;
+      // Pré-monter silencieusement Sommeil & Nutrition (FitScreen reste monté à la demande pour éviter le GPS au démarrage)
+      React.startTransition(() => {
+        setVisitedTabs((prev) => {
+          if (prev.has('sleep') && prev.has('nutrition')) return prev;
+          const next = new Set(prev);
+          next.add('sleep');
+          next.add('nutrition');
+          return next;
+        });
+      });
+    });
+    return () => {
+      cancelled = true;
     };
-    const w = window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    if (w.requestIdleCallback) {
-      const id = w.requestIdleCallback(prefetch, { timeout: 1200 });
-      return () => w.cancelIdleCallback?.(id);
-    }
-    const timer = window.setTimeout(prefetch, 350);
-    return () => window.clearTimeout(timer);
   }, [isPaired]);
 
   React.useEffect(() => {
@@ -234,12 +237,16 @@ const AppInner: React.FC = () => {
 
 export const App: React.FC = () => {
   const [showSplash, setShowSplash] = React.useState(true);
+  const preloadRef = React.useRef<Promise<void> | null>(null);
+  if (!preloadRef.current) {
+    preloadRef.current = preloadEntireApp();
+  }
   const handleSplashDone = React.useCallback(() => setShowSplash(false), []);
 
   return (
     <AppProvider>
       <AppInner />
-      {showSplash && <AurelLaunchSplash onDone={handleSplashDone} />}
+      {showSplash && <AurelLaunchSplash onDone={handleSplashDone} readyPromise={preloadRef.current} />}
     </AppProvider>
   );
 };
