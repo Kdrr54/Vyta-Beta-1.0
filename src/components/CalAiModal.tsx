@@ -231,11 +231,15 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
     } catch (_) {}
   };
 
-  const stopYukaCamera = () => {
+  const stopBarcodeScanner = () => {
     if (yukaScanTimerRef.current) {
       clearInterval(yukaScanTimerRef.current);
       yukaScanTimerRef.current = null;
     }
+  };
+
+  const stopYukaCamera = () => {
+    stopBarcodeScanner();
     if (yukaStreamRef.current) {
       yukaStreamRef.current.getTracks().forEach((tr) => tr.stop());
       yukaStreamRef.current = null;
@@ -247,17 +251,19 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
     setYukaCameraReady(false);
   };
 
+  const shouldRunCamera =
+    isActive &&
+    activeTab === 'scan' &&
+    (scanMode === 'yuka' || scanMode === 'plate') &&
+    !isScanning &&
+    !(Boolean(currentResult) && sheetExpanded) &&
+    !currentImagePreview &&
+    !showTextSheet &&
+    !errorMessage;
+
+  // Effect 1: Flux caméra continu (ne coupe jamais la caméra en basculant entre Plat et Article)
   useEffect(() => {
-    const shouldRun =
-      isActive &&
-      activeTab === 'scan' &&
-      (scanMode === 'yuka' || scanMode === 'plate') &&
-      !isScanning &&
-      !(currentResult && sheetExpanded) &&
-      !currentImagePreview &&
-      !showTextSheet &&
-      !errorMessage;
-    if (!shouldRun) {
+    if (!shouldRunCamera) {
       stopYukaCamera();
       return;
     }
@@ -289,87 +295,6 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
           await yukaVideoRef.current.play().catch(() => {});
         }
         setYukaCameraReady(true);
-
-        // Pure-JS ZXing real-time barcode decoder (only in Article / Yuka barcode mode)
-        if (scanMode !== 'yuka') return;
-        try {
-          const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
-            import('@zxing/browser'),
-            import('@zxing/library'),
-          ]);
-          if (cancelled) return;
-
-          const hints = new Map();
-          hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-            BarcodeFormat.EAN_13,
-            BarcodeFormat.EAN_8,
-            BarcodeFormat.UPC_A,
-            BarcodeFormat.UPC_E,
-            BarcodeFormat.CODE_128,
-          ]);
-          hints.set(DecodeHintType.TRY_HARDER, true);
-          const reader = new BrowserMultiFormatReader(hints);
-          const scanCanvas = document.createElement('canvas');
-          const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
-          let decoding = false;
-
-          yukaScanTimerRef.current = setInterval(async () => {
-            const vid = yukaVideoRef.current;
-            if (!vid || vid.readyState < 2 || cancelled || decoding || !scanCtx) return;
-            decoding = true;
-            try {
-              const vw = vid.videoWidth || 640;
-              const vh = vid.videoHeight || 480;
-              // Crop to central scan reticle for fast & accurate curved-package decoding
-              const cw = Math.round(vw * 0.82);
-              const ch = Math.round(vh * 0.56);
-              const sx = Math.round((vw - cw) / 2);
-              const sy = Math.round((vh - ch) / 2);
-              scanCanvas.width = Math.min(800, cw);
-              scanCanvas.height = Math.round((scanCanvas.width * ch) / Math.max(1, cw));
-              scanCtx.drawImage(vid, sx, sy, cw, ch, 0, 0, scanCanvas.width, scanCanvas.height);
-
-              const result = reader.decodeFromCanvas(scanCanvas);
-              const rawCode = result?.getText()?.trim();
-              if (rawCode && /^\d{8,14}$/.test(rawCode)) {
-                const now = Date.now();
-                if (lastScannedCodeRef.current.code === rawCode && now - lastScannedCodeRef.current.at < 4500) {
-                  return;
-                }
-                lastScannedCodeRef.current = { code: rawCode, at: now };
-                try { navigator.vibrate?.(25); } catch (_) {}
-                playScanBeep();
-                setReticleLocked(true);
-                window.setTimeout(() => setReticleLocked(false), 420);
-                setIsBarcodeFetching(true);
-                setErrorMessage(null);
-                setSaveSuccess(false);
-                try {
-                  const res = await analyzeProductYuka({
-                    barcodeOrQuery: rawCode,
-                    language: isEn ? 'en' : 'fr',
-                    mealType: selectedMealType,
-                    dateKey: activeDateKey,
-                  });
-                  if (!cancelled) {
-                    setCurrentResult(res);
-                    setSheetExpanded(false);
-                  }
-                } catch (err: any) {
-                  if (!cancelled) {
-                    setErrorMessage(err?.message || (isEn ? 'Product not found.' : 'Produit introuvable.'));
-                  }
-                } finally {
-                  if (!cancelled) setIsBarcodeFetching(false);
-                }
-              }
-            } catch (_) {
-              // NotFoundException on frames without a clear barcode is normal
-            } finally {
-              decoding = false;
-            }
-          }, 170);
-        } catch (_) {}
       } catch {
         if (!cancelled) setYukaCameraError(true);
       }
@@ -379,7 +304,104 @@ export const CalAiModal: React.FC<CalAiModalProps> = ({ onClose, embedded = fals
       cancelled = true;
       stopYukaCamera();
     };
-  }, [isActive, activeTab, scanMode, isScanning, currentResult, sheetExpanded, currentImagePreview, showTextSheet, errorMessage]);
+  }, [shouldRunCamera]);
+
+  // Effect 2: Décodeur code-barres ZXing uniquement actif en mode Article (zéro redémarrage caméra)
+  const shouldRunBarcode = shouldRunCamera && yukaCameraReady && scanMode === 'yuka';
+  useEffect(() => {
+    if (!shouldRunBarcode) {
+      stopBarcodeScanner();
+      return;
+    }
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
+          import('@zxing/browser'),
+          import('@zxing/library'),
+        ]);
+        if (cancelled) return;
+
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.EAN_13,
+          BarcodeFormat.EAN_8,
+          BarcodeFormat.UPC_A,
+          BarcodeFormat.UPC_E,
+          BarcodeFormat.CODE_128,
+        ]);
+        hints.set(DecodeHintType.TRY_HARDER, true);
+        const reader = new BrowserMultiFormatReader(hints);
+        const scanCanvas = document.createElement('canvas');
+        const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        let decoding = false;
+
+        yukaScanTimerRef.current = setInterval(async () => {
+          const vid = yukaVideoRef.current;
+          if (!vid || vid.readyState < 2 || cancelled || decoding || !scanCtx) return;
+          decoding = true;
+          try {
+            const vw = vid.videoWidth || 640;
+            const vh = vid.videoHeight || 480;
+            // Crop to central scan reticle for fast & accurate curved-package decoding
+            const cw = Math.round(vw * 0.82);
+            const ch = Math.round(vh * 0.56);
+            const sx = Math.round((vw - cw) / 2);
+            const sy = Math.round((vh - ch) / 2);
+            scanCanvas.width = Math.min(800, cw);
+            scanCanvas.height = Math.round((scanCanvas.width * ch) / Math.max(1, cw));
+            scanCtx.drawImage(vid, sx, sy, cw, ch, 0, 0, scanCanvas.width, scanCanvas.height);
+
+            const result = reader.decodeFromCanvas(scanCanvas);
+            const rawCode = result?.getText()?.trim();
+            if (rawCode && /^\d{8,14}$/.test(rawCode)) {
+              const now = Date.now();
+              if (lastScannedCodeRef.current.code === rawCode && now - lastScannedCodeRef.current.at < 4500) {
+                return;
+              }
+              lastScannedCodeRef.current = { code: rawCode, at: now };
+              try { navigator.vibrate?.(25); } catch (_) {}
+              playScanBeep();
+              setReticleLocked(true);
+              window.setTimeout(() => setReticleLocked(false), 420);
+              setIsBarcodeFetching(true);
+              setErrorMessage(null);
+              setSaveSuccess(false);
+              try {
+                const res = await analyzeProductYuka({
+                  barcodeOrQuery: rawCode,
+                  language: isEn ? 'en' : 'fr',
+                  mealType: selectedMealType,
+                  dateKey: activeDateKey,
+                });
+                if (!cancelled) {
+                  setCurrentResult(res);
+                  setSheetExpanded(false);
+                }
+              } catch (err: any) {
+                if (!cancelled) {
+                  setErrorMessage(err?.message || (isEn ? 'Product not found.' : 'Produit introuvable.'));
+                }
+              } finally {
+                if (!cancelled) setIsBarcodeFetching(false);
+              }
+            }
+          } catch (_) {
+            // NotFoundException on frames without a clear barcode is normal
+          } finally {
+            decoding = false;
+          }
+        }, 170);
+      } catch (_) {}
+    })();
+
+    return () => {
+      cancelled = true;
+      stopBarcodeScanner();
+    };
+  }, [shouldRunBarcode]);
 
   const captureYukaFrame = async () => {
     const vid = yukaVideoRef.current;

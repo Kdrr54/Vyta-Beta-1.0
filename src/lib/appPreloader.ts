@@ -49,6 +49,8 @@ function preloadAllChunks(): Promise<void> {
     () => import('../components/NapModal'),
     () => import('../components/TestDateModal'),
     () => import('../components/OnboardingFlow'),
+    () => import('@zxing/browser'),
+    () => import('@zxing/library'),
   ];
 
   return Promise.allSettled(loaders.map((load) => load())).then(() => undefined);
