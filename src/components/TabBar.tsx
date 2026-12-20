@@ -24,19 +24,22 @@ export const TabBar: React.FC = () => {
       {
         id: 'health',
         label: t('tab.health') || 'Santé',
-        icon: <HeartPulse size={18} strokeWidth={2.1} />,
+        icon: <HeartPulse size={20} strokeWidth={2.1} />,
+        accentColor: '#FF5A5F',
         fx: 'glow',
       },
       {
         id: 'nutrition',
         label: t('tab.nutrition') || 'Nutrition',
-        icon: <Utensils size={18} strokeWidth={2.1} />,
+        icon: <Utensils size={19} strokeWidth={2.1} />,
+        accentColor: '#34D399',
         fx: 'drop',
       },
       {
         id: 'fit',
         label: t('tab.fit') || 'Activité',
-        icon: <Dumbbell size={18} strokeWidth={2.1} />,
+        icon: <Dumbbell size={20} strokeWidth={2.1} />,
+        accentColor: '#FB923C',
         fx: 'pop',
       },
     ];
@@ -45,14 +48,16 @@ export const TabBar: React.FC = () => {
       base.push({
         id: 'cycle',
         label: t('tab.cycle') || 'Cycle',
-        icon: <Flower2 size={18} strokeWidth={2.1} />,
+        icon: <Flower2 size={20} strokeWidth={2.1} />,
+        accentColor: '#FB7185',
         fx: 'wave',
       });
     } else {
       base.push({
         id: 'settings',
         label: t('settings.title') || 'Réglages',
-        icon: <Settings size={18} strokeWidth={2.1} />,
+        icon: <Settings size={20} strokeWidth={2.1} />,
+        accentColor: '#FAF7F2',
         fx: 'spin',
       });
     }
@@ -141,9 +146,6 @@ export const TabBar: React.FC = () => {
           items={navItems}
           compact={false}
           sound={false}
-          style={{
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.7), 0 2px 10px rgba(0, 0, 0, 0.35)',
-          }}
         />
       </div>
     </div>

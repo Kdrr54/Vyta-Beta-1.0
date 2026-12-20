@@ -1,11 +1,13 @@
 "use client"
 
 /**
- * Liquid Navbar — GPU-composited 120fps Apple-grade frosted glass pill.
- * Zero WebGL main-thread overhead; runs on CoreAnimation compositor via transform3d.
+ * Liquid Navigation — Individual floating obsidian glass orbs that liquid-morph
+ * into expanded pills on selection (inspired by liquid-navigation.framer.website).
+ * Powered by Framer Motion FLIP layout springs, -4deg icon tilt & skewed light sweep.
  */
 
 import * as React from "react"
+import { motion, AnimatePresence, LayoutGroup } from "framer-motion"
 
 export type NimbusFx = "plane" | "drop" | "spin" | "glow" | "wave" | "pop" | "none"
 
@@ -13,6 +15,7 @@ export type LiquidNavItem = {
   label: string
   href?: string
   icon?: React.ReactNode
+  accentColor?: string
   fx?: NimbusFx
 }
 
@@ -28,48 +31,14 @@ export type LiquidNavbarProps = {
   style?: React.CSSProperties
 }
 
-const NIMBUS_STYLE_ID = "aurel-liquid-navbar-css"
-
-const NIMBUS_CSS = `
-.nimbus-nav{--n-tint:rgba(255,255,255,.14);--n-fg:#0A0A0C;--n-fg-soft:rgba(10,10,12,.6);--n-rim:rgba(255,255,255,.7);
-  position:relative;display:inline-flex;align-items:center;gap:2px;padding:6px;border-radius:999px;isolation:isolate;
-  font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
-  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
-  transform:translateZ(0);will-change:transform}
-.nimbus-nav[data-tone="dark"]{--n-tint:rgba(0,0,0,.86);--n-fg:#FAF7F2;--n-fg-soft:rgba(250,247,242,.56);--n-rim:rgba(255,255,255,.2)}
-.nimbus-glass{position:absolute;inset:0;border-radius:inherit;z-index:-2;overflow:hidden;background:var(--n-tint);
-  -webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);
-  box-shadow:inset 0 1px 0.5px var(--n-rim),inset 0 0 0 1px rgba(255,255,255,.12),0 14px 32px -8px rgba(0,0,0,.72),0 4px 10px rgba(0,0,0,.4)}
-.nimbus-drop{position:absolute;top:6px;bottom:6px;left:0;border-radius:999px;z-index:-1;pointer-events:none;
-  background:radial-gradient(120% 140% at 30% 0%,rgba(255,255,255,.32),rgba(255,255,255,0) 58%),rgba(255,255,255,.14);
-  box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -1px 4px rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.26),0 4px 12px -4px rgba(0,0,0,.45);
-  transition:transform 320ms cubic-bezier(.22,1.12,.36,1),width 320ms cubic-bezier(.22,1.12,.36,1);
-  will-change:transform,width;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.nimbus-drop.no-anim{transition:none}
-.nimbus-item{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;height:42px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--n-fg-soft);
-  font-family:inherit;font-weight:600;font-size:12.5px;line-height:1;letter-spacing:-.01em;text-decoration:none;cursor:pointer;
-  transition:color 180ms ease,transform 160ms ease}
-.nimbus-item:active{transform:scale(.95)}
-.nimbus-item[aria-current="page"]{color:var(--n-fg)}
-.nimbus-item:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px}
-.nv-ico{position:relative;display:inline-flex;flex:none}
-.nv-ico svg{transition:transform 260ms cubic-bezier(.22,1.2,.36,1)}
-.nimbus-item[aria-current="page"] .nv-ico svg{transform:translateY(-0.5px) scale(1.06)}
-.nimbus-nav[data-compact="true"] .nimbus-item{padding:0 13px}
-.nimbus-nav[data-compact="true"] .nimbus-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:440px){.nimbus-item{padding:0 11px;gap:5px;font-size:12px}}
-@media (max-width:375px){.nimbus-item{padding:0 8px;gap:4px;font-size:11px}}
-@media (prefers-reduced-motion:reduce){.nimbus-drop,.nv-ico svg,.nimbus-item{transition:none!important}}
-`
-
-function ensureStyles() {
-  if (typeof document === "undefined") return
-  if (document.getElementById(NIMBUS_STYLE_ID)) return
-  const el = document.createElement("style")
-  el.id = NIMBUS_STYLE_ID
-  el.textContent = NIMBUS_CSS
-  document.head.appendChild(el)
+const LIQUID_SPRING = {
+  type: "spring" as const,
+  stiffness: 430,
+  damping: 30,
+  mass: 0.82,
 }
+
+const DEFAULT_ACCENTS = ["#FF5A5F", "#34D399", "#FB923C", "#60A5FA", "#FB7185"]
 
 export function LiquidNavbar({
   items = [],
@@ -77,48 +46,12 @@ export function LiquidNavbar({
   active,
   onChange,
   tone = "dark",
-  compact,
   className,
   style,
 }: LiquidNavbarProps) {
   const [inner, setInner] = React.useState(defaultActive)
   const current = active ?? inner
-  const navRef = React.useRef<HTMLElement>(null)
-  const itemRefs = React.useRef<(HTMLElement | null)[]>([])
-  const [pill, setPill] = React.useState<{ x: number; w: number; ready: boolean }>({ x: 0, w: 0, ready: false })
-
-  React.useLayoutEffect(() => {
-    ensureStyles()
-  }, [])
-
-  const measure = React.useCallback((animate: boolean) => {
-    const el = itemRefs.current[current]
-    if (!el) return
-    const nextX = el.offsetLeft
-    const nextW = el.offsetWidth
-    setPill((prev) => {
-      if (prev.x === nextX && prev.w === nextW && prev.ready === (animate ? true : prev.ready)) {
-        return prev
-      }
-      return { x: nextX, w: nextW, ready: animate || prev.ready }
-    })
-  }, [current])
-
-  React.useLayoutEffect(() => {
-    measure(pill.ready)
-    if (!pill.ready) {
-      const raf = requestAnimationFrame(() => setPill((p) => (p.w > 0 ? { ...p, ready: true } : p)))
-      return () => cancelAnimationFrame(raf)
-    }
-  }, [current, items.length, compact, measure, pill.ready])
-
-  React.useEffect(() => {
-    const nav = navRef.current
-    if (!nav || typeof ResizeObserver === "undefined") return
-    const ro = new ResizeObserver(() => measure(true))
-    ro.observe(nav)
-    return () => ro.disconnect()
-  }, [measure])
+  const isLight = tone === "light"
 
   const select = (i: number) => {
     if (active === undefined) setInner(i)
@@ -130,50 +63,157 @@ export function LiquidNavbar({
     e.preventDefault()
     const n = (current + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length
     select(n)
-    itemRefs.current[n]?.focus()
   }
 
   return (
-    <nav
-      ref={navRef as any}
-      className={["nimbus-nav", className].filter(Boolean).join(" ")}
-      data-tone={tone}
-      data-compact={compact === undefined ? undefined : String(compact)}
-      aria-label="Main"
-      onKeyDown={onKeyDown}
-      style={style}
-    >
-      <span className="nimbus-glass" aria-hidden="true" />
-      <span
-        className={`nimbus-drop${pill.ready ? "" : " no-anim"}`}
-        aria-hidden="true"
+    <LayoutGroup id="aurel-liquid-nav">
+      <nav
+        className={className}
+        aria-label="Main"
+        onKeyDown={onKeyDown}
         style={{
-          width: `${pill.w}px`,
-          transform: `translate3d(${pill.x}px, 0, 0)`,
-          opacity: pill.w > 0 ? 1 : 0,
+          display: "inline-flex",
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "10px",
+          padding: 0,
+          position: "relative",
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTapHighlightColor: "transparent",
+          ...style,
         }}
-      />
-      {items.map((it, i) => {
-        const isCurrent = i === current
-        const commonProps = {
-          ref: (el: HTMLElement | null) => { itemRefs.current[i] = el },
-          className: "nimbus-item",
-          "aria-current": isCurrent ? ("page" as const) : undefined,
-          onClick: () => select(i),
-        }
-        const content = (
-          <>
-            {it.icon && <span className="nv-ico">{it.icon}</span>}
-            <span className="nimbus-label">{it.label}</span>
-          </>
-        )
-        return it.href ? (
-          <a key={it.label + i} {...(commonProps as any)} href={it.href} aria-label={it.label}>{content}</a>
-        ) : (
-          <button key={it.label + i} {...(commonProps as any)} type="button" aria-label={it.label}>{content}</button>
-        )
-      })}
-    </nav>
+      >
+        {items.map((it, i) => {
+          const isOpen = i === current
+          const accent = it.accentColor || DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length]
+          const idleColor = isLight ? "rgb(26, 25, 25)" : "rgba(250, 247, 242, 0.78)"
+          const pillBg = isLight
+            ? "rgba(249, 249, 249, 0.94)"
+            : isOpen
+            ? "rgba(26, 26, 32, 0.92)"
+            : "rgba(18, 18, 22, 0.86)"
+          const pillBorder = isLight
+            ? "1px solid rgba(255, 255, 255, 1)"
+            : isOpen
+            ? "1px solid rgba(255, 255, 255, 0.24)"
+            : "1px solid rgba(255, 255, 255, 0.14)"
+          const pillShadow = isLight
+            ? "0 0.5px 1.3px -1.3px rgba(0,0,0,0.19), 0 1.8px 4.8px -2.7px rgba(0,0,0,0.17), 0 8px 20.8px -4px rgba(0,0,0,0.08), inset 0 0 4px 2px #FFFFFF"
+            : isOpen
+            ? `0 12px 28px -6px rgba(0, 0, 0, 0.78), 0 2px 10px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 0 8px 1px rgba(255, 255, 255, 0.06)`
+            : "0 10px 24px -6px rgba(0, 0, 0, 0.72), 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.18), inset 0 0 4px 1px rgba(255, 255, 255, 0.04)"
+
+          return (
+            <motion.button
+              key={it.label + i}
+              type="button"
+              layout
+              transition={LIQUID_SPRING}
+              onClick={() => select(i)}
+              aria-label={it.label}
+              aria-current={isOpen ? "page" : undefined}
+              whileTap={{ scale: 0.93 }}
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                height: "50px",
+                minWidth: "50px",
+                padding: isOpen ? "0 18px 0 14px" : "0",
+                borderRadius: "999px",
+                background: pillBg,
+                border: pillBorder,
+                boxShadow: pillShadow,
+                backdropFilter: "blur(20px) saturate(160%)",
+                WebkitBackdropFilter: "blur(20px) saturate(160%)",
+                color: isOpen ? accent : idleColor,
+                cursor: "pointer",
+                overflow: "hidden",
+                outline: "none",
+                WebkitTapHighlightColor: "transparent",
+                fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif',
+              }}
+            >
+              {/* Icon with -4deg tilt & micro-pop on active */}
+              <motion.span
+                layout="position"
+                animate={{
+                  rotate: isOpen ? -4 : 0,
+                  scale: isOpen ? 1.04 : 0.94,
+                  y: isOpen ? -0.5 : 0,
+                }}
+                transition={LIQUID_SPRING}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  color: isOpen ? accent : idleColor,
+                }}
+              >
+                {it.icon}
+              </motion.span>
+
+              {/* Expanding label + skewed light sheen sweep */}
+              <AnimatePresence initial={false} mode="popLayout">
+                {isOpen && (
+                  <motion.span
+                    key="label-wrap"
+                    initial={{ opacity: 0, width: 0, marginLeft: 0 }}
+                    animate={{ opacity: 1, width: "auto", marginLeft: 8 }}
+                    exit={{ opacity: 0, width: 0, marginLeft: 0 }}
+                    transition={LIQUID_SPRING}
+                    style={{
+                      position: "relative",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      overflow: "hidden",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: "14px",
+                        fontWeight: 600,
+                        lineHeight: 1.2,
+                        letterSpacing: "-0.02em",
+                        color: accent,
+                      }}
+                    >
+                      {it.label}
+                    </span>
+
+                    {/* Skewed light sweep sheen (exact Framer liquid-navigation signature) */}
+                    <motion.span
+                      aria-hidden="true"
+                      initial={{ x: -24, opacity: 0.7 }}
+                      animate={{ x: 110, opacity: 0 }}
+                      transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+                      style={{
+                        position: "absolute",
+                        top: -4,
+                        bottom: -4,
+                        left: 0,
+                        width: "10px",
+                        background: isLight
+                          ? "rgba(255, 255, 255, 0.85)"
+                          : "rgba(255, 255, 255, 0.55)",
+                        filter: "blur(2.5px)",
+                        transform: "skewX(-16deg)",
+                        pointerEvents: "none",
+                      }}
+                    />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.button>
+          )
+        })}
+      </nav>
+    </LayoutGroup>
   )
 }
 
