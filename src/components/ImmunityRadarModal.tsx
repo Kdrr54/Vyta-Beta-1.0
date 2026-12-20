@@ -149,37 +149,20 @@ export const ImmunityRadarModal: React.FC<ImmunityRadarModalProps> = ({ onClose 
     <div
       className={`modal-backdrop ${isClosing ? 'is-closing' : ''}`}
       onClick={handleClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1300,
-        background: 'rgba(0, 0, 0, 0.82)',
-        display: 'flex',
-        alignItems: 'flex-end',
-        justifyContent: 'center',
-      }}
+      role="dialog"
+      aria-modal="true"
     >
       <div
-        className={`modal-sheet ${isClosing ? 'is-closing' : ''}`}
+        className={`metric-detail-sheet ${isClosing ? 'is-closing' : ''}`}
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: '100%',
-          maxWidth: '430px',
-          height: '92dvh',
-          background: '#08080A',
-          borderTopLeftRadius: '30px',
-          borderTopRightRadius: '30px',
-          borderTop: '1px solid rgba(255, 255, 255, 0.12)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
+          background: '#0D0D10',
           boxShadow: '0 -24px 60px rgba(0, 0, 0, 0.95)',
+          paddingBottom: 'max(54px, calc(env(safe-area-inset-bottom, 24px) + 30px))',
         }}
       >
         {/* Top Grabber */}
-        <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '10px', paddingBottom: '4px', flexShrink: 0 }}>
-          <div style={{ width: '38px', height: '4px', borderRadius: '99px', background: 'rgba(255, 255, 255, 0.2)' }} />
-        </div>
+        <div className="metric-sheet-grabber" />
 
         {/* Header */}
         <div
@@ -187,7 +170,7 @@ export const ImmunityRadarModal: React.FC<ImmunityRadarModalProps> = ({ onClose 
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '8px 16px 12px 16px',
+            padding: '4px 0 14px 0',
             flexShrink: 0,
           }}
         >
@@ -241,13 +224,9 @@ export const ImmunityRadarModal: React.FC<ImmunityRadarModalProps> = ({ onClose 
           </button>
         </div>
 
-        {/* Scrollable Content */}
+        {/* Content */}
         <div
           style={{
-            flex: 1,
-            overflowY: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            padding: '0 16px calc(max(24px, env(safe-area-inset-bottom)) + 20px) 16px',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
