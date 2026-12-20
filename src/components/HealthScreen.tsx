@@ -310,15 +310,13 @@ export const HealthScreen: React.FC = () => {
           cursor: 'pointer',
           background: isMono
             ? '#050506'
-            : 'radial-gradient(ellipse at 50% 120%, rgba(192, 132, 252, 0.24) 0%, rgba(168, 85, 247, 0.07) 42%, rgba(0, 0, 0, 0.98) 78%), #000000',
+            : 'radial-gradient(ellipse at 50% 120%, rgba(255, 255, 255, 0.20) 0%, rgba(250, 247, 242, 0.06) 44%, rgba(0, 0, 0, 0.98) 78%), #000000',
           // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
           borderTop: '1px solid rgba(255, 248, 240, 0.16)',
           borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
           borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-          borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(192, 132, 252, 0.65)',
-          boxShadow: isMono
-            ? '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-            : '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 20px rgba(192, 132, 252, 0.14)',
+          borderBottom: '1.5px solid rgba(255, 255, 255, 0.55)',
+          boxShadow: '0 14px 32px rgba(0, 0, 0, 0.55), 0 4px 20px rgba(255, 255, 255, 0.10)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -327,23 +325,23 @@ export const HealthScreen: React.FC = () => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '11px', flex: 1, minWidth: 0 }}>
-          {/* Circular Obsidian + Amethyst Icon Chip matching all activity cards */}
+          {/* Circular Obsidian + Luminous White Icon Chip */}
           <div
             style={{
               position: 'relative',
               width: '34px',
               height: '34px',
               borderRadius: '50%',
-              background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(192, 132, 252, 0.16)',
-              border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(192, 132, 252, 0.4)',
+              background: 'rgba(255, 255, 255, 0.12)',
+              border: '1px solid rgba(255, 255, 255, 0.32)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              boxShadow: isMono ? 'none' : '0 0 10px rgba(192, 132, 252, 0.25)',
+              boxShadow: isMono ? 'none' : '0 0 12px rgba(255, 255, 255, 0.18)',
             }}
           >
-            <Sparkles size={16} color={isMono ? '#FAF7F2' : '#C084FC'} strokeWidth={1.8} />
+            <Sparkles size={16} color="#FFFFFF" strokeWidth={1.8} />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
@@ -357,9 +355,9 @@ export const HealthScreen: React.FC = () => {
                   fontWeight: 600,
                   padding: '1px 6px',
                   borderRadius: '999px',
-                  background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(192, 132, 252, 0.14)',
-                  border: isMono ? '1px solid rgba(255, 255, 255, 0.18)' : '1px solid rgba(192, 132, 252, 0.35)',
-                  color: isMono ? '#FAF7F2' : '#D8B4FE',
+                  background: 'rgba(255, 255, 255, 0.12)',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                  color: '#FFFFFF',
                   letterSpacing: '0.2px',
                 }}
               >
@@ -394,8 +392,8 @@ export const HealthScreen: React.FC = () => {
             style={{
               padding: '5px 10px',
               borderRadius: '999px',
-              background: isMono ? 'rgba(255, 255, 255, 0.07)' : 'rgba(192, 132, 252, 0.12)',
-              border: isMono ? '1px solid rgba(255, 255, 255, 0.16)' : '1px solid rgba(192, 132, 252, 0.3)',
+              background: 'rgba(255, 255, 255, 0.09)',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
               display: 'flex',
               alignItems: 'center',
               gap: '5px',
@@ -405,7 +403,7 @@ export const HealthScreen: React.FC = () => {
               fontWeight: 600,
             }}
           >
-            <Camera size={12} strokeWidth={2} color={isMono ? '#FAF7F2' : '#D8B4FE'} />
+            <Camera size={12} strokeWidth={2} color="#FFFFFF" />
             <span>
               {dayNutrition.calories > 0 ? `${fmtNum(dayNutrition.calories)} kcal` : 'Nutrition'}
             </span>

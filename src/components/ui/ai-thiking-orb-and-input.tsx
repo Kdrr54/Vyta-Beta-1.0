@@ -288,7 +288,7 @@ const buildColorLUT = (toR: number, toG: number, toB: number): string[] => {
   }
   return out;
 };
-const COLORS_AMETHYST = buildColorLUT(192, 132, 252);
+const COLORS_AMETHYST = buildColorLUT(255, 255, 255);
 const COLORS_MONO = buildColorLUT(255, 255, 255);
 
 interface OrbParams {
@@ -1357,15 +1357,11 @@ export function AureliusOrb({ status, label, prog = 0, size = 180, accentMode = 
   }, [status, prog, orbReady]);
 
   const haloBackground =
-    accentMode === "mono"
-      ? status === "done"
-        ? "radial-gradient(circle, rgba(250, 247, 242, 0.24) 0%, rgba(255, 255, 255, 0.07) 44%, transparent 72%)"
-        : "radial-gradient(circle, rgba(250, 247, 242, 0.14) 0%, rgba(255, 255, 255, 0.05) 42%, transparent 72%)"
-      : status === "done"
-      ? "radial-gradient(circle, rgba(192, 132, 252, 0.28) 0%, rgba(168, 85, 247, 0.1) 44%, transparent 72%)"
+    status === "done"
+      ? "radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, rgba(250, 247, 242, 0.09) 44%, transparent 72%)"
       : status === "thinking"
-      ? "radial-gradient(circle, rgba(192, 132, 252, 0.24) 0%, rgba(216, 180, 254, 0.12) 40%, transparent 72%)"
-      : "radial-gradient(circle, rgba(192, 132, 252, 0.16) 0%, rgba(250, 247, 242, 0.06) 42%, transparent 72%)";
+      ? "radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, rgba(250, 247, 242, 0.08) 40%, transparent 72%)"
+      : "radial-gradient(circle, rgba(250, 247, 242, 0.16) 0%, rgba(255, 255, 255, 0.05) 42%, transparent 72%)";
 
   return (
     <div
@@ -1424,9 +1420,7 @@ export function AureliusOrb({ status, label, prog = 0, size = 180, accentMode = 
             fontWeight: 500,
             color:
               status === "done"
-                ? accentMode === "mono"
-                  ? "#FAF7F2"
-                  : "#D8B4FE"
+                ? "#FFFFFF"
                 : "rgba(250, 247, 242, 0.88)",
             letterSpacing: "-0.2px",
             minHeight: "20px",
