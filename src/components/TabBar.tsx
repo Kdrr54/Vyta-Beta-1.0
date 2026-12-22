@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { TODAY_INDEX } from '../data/health';
-import { LiquidNavbar, LiquidNavItem } from './ui/liquid-glass-navbar';
+import { LiquidGlassTabBar, LiquidGlassTabItem } from './ui/liquid-glass-tab-bar';
 
 /**
- * Chunky solid-filled Heroicons-style SVGs matching liquid-navigation.framer.website
+ * Bold solid-filled SVG icons matching the LiquidGlassTabBar aesthetic
  */
 const SolidHealthIcon = () => (
   <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -48,7 +48,7 @@ export const TabBar: React.FC = () => {
     }
   }, [isFemale, tab, setTab]);
 
-  interface AppNavItem extends LiquidNavItem {
+  interface AppNavItem extends LiquidGlassTabItem {
     id: 'health' | 'nutrition' | 'fit' | 'cycle' | 'settings';
   }
 
@@ -58,22 +58,16 @@ export const TabBar: React.FC = () => {
         id: 'health',
         label: t('tab.health') || 'Santé',
         icon: <SolidHealthIcon />,
-        accentColor: 'rgb(217, 35, 63)',
-        fx: 'glow',
       },
       {
         id: 'nutrition',
         label: t('tab.nutrition') || 'Nutrition',
         icon: <SolidNutritionIcon />,
-        accentColor: 'rgb(10, 196, 35)',
-        fx: 'drop',
       },
       {
         id: 'fit',
         label: t('tab.fit') || 'Activité',
         icon: <SolidActivityIcon />,
-        accentColor: 'rgb(3, 106, 239)',
-        fx: 'pop',
       },
     ];
 
@@ -82,16 +76,12 @@ export const TabBar: React.FC = () => {
         id: 'cycle',
         label: t('tab.cycle') || 'Cycle',
         icon: <SolidCycleIcon />,
-        accentColor: 'rgb(219, 39, 119)',
-        fx: 'wave',
       });
     } else {
       base.push({
         id: 'settings',
         label: t('settings.title') || 'Réglages',
         icon: <SolidSettingsIcon />,
-        accentColor: 'rgb(26, 25, 25)',
-        fx: 'spin',
       });
     }
 
@@ -161,7 +151,7 @@ export const TabBar: React.FC = () => {
       className="liquid-navbar-bottom-wrapper"
       style={{
         position: 'absolute',
-        bottom: 'max(14px, env(safe-area-inset-bottom, 14px))',
+        bottom: 'max(10px, env(safe-area-inset-bottom, 10px))',
         left: 0,
         right: 0,
         display: 'flex',
@@ -171,14 +161,11 @@ export const TabBar: React.FC = () => {
         pointerEvents: 'none',
       }}
     >
-      <div style={{ pointerEvents: 'auto', maxWidth: 'calc(100% - 16px)' }}>
-        <LiquidNavbar
-          tone="light"
-          active={activeIndex}
-          onChange={handleTabChange}
+      <div style={{ pointerEvents: 'auto' }}>
+        <LiquidGlassTabBar
           items={navItems}
-          compact={false}
-          sound={false}
+          activeIndex={activeIndex}
+          onChange={handleTabChange}
         />
       </div>
     </div>
