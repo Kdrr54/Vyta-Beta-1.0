@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { useModalAnimation } from '../hooks/useModalAnimation';
 import { queryPrismAI } from '../lib/prismService';
 import { weekMetrics, TODAY_INDEX, emptyDayMetrics } from '../data/health';
-import { AureliusOrb } from './ui/ai-thiking-orb-and-input';
+import { ThinkingOrbs, type ThinkingOrbsState } from './ui/panel-thinking-orbs';
 import { X, ArrowUp, RotateCcw, Copy, Check } from 'lucide-react';
 
 interface PrismModalProps {
@@ -194,24 +194,70 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sheetDragControls = useDragControls();
 
-  const thinkingLabels = useMemo(
-    () =>
-      isEn
-        ? ['Thinking…', 'Reading biometrics…', 'Analyzing…', 'Composing…']
-        : ['Réflexion…', 'Lecture biométrique…', 'Analyse…', 'Rédaction…'],
-    [isEn]
-  );
+  const [thinkingStagePlan, setThinkingStagePlan] = useState<Array<{ state: ThinkingOrbsState; label: string }>>([]);
+
+  const buildThinkingPlan = (promptText: string): Array<{ state: ThinkingOrbsState; label: string }> => {
+    const lower = promptText.toLowerCase();
+    const isMemoryOrSymptom =
+      /crampe|douleur|mal|blessure|mollet|genou|dos|sommeil|nuit|rappelle|probl[èe]me|hier|sleep|pain|cramp|remember/.test(lower);
+    const isBiometricQuery =
+      /bpm|vrc|hrv|temp|pas|score|énergie|energie|stress|spo2|forme|bilan|état|etat|heart|recovery/.test(lower);
+
+    if (isMemoryOrSymptom) {
+      return isEn
+        ? [
+            { state: 'reading', label: 'Reading your history & notes…' },
+            { state: 'searching', label: 'Cross-checking biometrics…' },
+            { state: 'solving', label: 'Evaluating recovery impact…' },
+            { state: 'writing', label: 'Composing advice…' },
+          ]
+        : [
+            { state: 'reading', label: 'Lecture de ton historique…' },
+            { state: 'searching', label: 'Vérification de tes biométries…' },
+            { state: 'solving', label: 'Analyse clinique en cours…' },
+            { state: 'writing', label: 'Rédaction de la réponse…' },
+          ];
+    }
+
+    if (isBiometricQuery) {
+      return isEn
+        ? [
+            { state: 'searching', label: 'Scanning your biometrics…' },
+            { state: 'solving', label: 'Calculating physiological load…' },
+            { state: 'writing', label: 'Composing response…' },
+          ]
+        : [
+            { state: 'searching', label: 'Scan de tes biométries…' },
+            { state: 'solving', label: 'Calcul physiologique…' },
+            { state: 'writing', label: 'Rédaction de la réponse…' },
+          ];
+    }
+
+    return isEn
+      ? [
+          { state: 'thinking', label: 'Thinking…' },
+          { state: 'searching', label: 'Checking your ring data…' },
+          { state: 'solving', label: 'Working it out…' },
+          { state: 'writing', label: 'Writing response…' },
+        ]
+      : [
+          { state: 'thinking', label: 'Réflexion…' },
+          { state: 'searching', label: 'Lecture de ta bague…' },
+          { state: 'solving', label: 'Analyse en cours…' },
+          { state: 'writing', label: 'Rédaction…' },
+        ];
+  };
 
   useEffect(() => {
-    if (!isThinking) {
+    if (!isThinking || thinkingStagePlan.length === 0) {
       setThinkingStep(0);
       return;
     }
     const id = window.setInterval(() => {
-      setThinkingStep((s) => (s + 1) % thinkingLabels.length);
-    }, 1150);
+      setThinkingStep((s) => (s + 1 < thinkingStagePlan.length ? s + 1 : s));
+    }, 1250);
     return () => window.clearInterval(id);
-  }, [isThinking, thinkingLabels.length]);
+  }, [isThinking, thinkingStagePlan.length]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -272,6 +318,8 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
       textareaRef.current.blur();
     }
     setIsFocused(false);
+    setThinkingStagePlan(buildThinkingPlan(text));
+    setThinkingStep(0);
     setIsThinking(true);
 
     try {
@@ -546,12 +594,13 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                 paddingBottom: compactIdle ? '4px' : '24px',
               }}
             >
-              {/* Orbe Aurelius monochrome signature */}
-              <div style={{ pointerEvents: 'none', marginBottom: compactIdle ? '-6px' : '-4px' }}>
-                <AureliusOrb
-                  status="idle"
-                  size={compactIdle ? 68 : 118}
-                  accentMode="mono"
+              {/* Orbe Aurelius 3D dot-swarm au repos */}
+              <div style={{ marginBottom: compactIdle ? '-6px' : '-2px' }}>
+                <ThinkingOrbs
+                  state="idle"
+                  size={compactIdle ? 68 : 114}
+                  tone="current"
+                  interactive
                 />
               </div>
 
@@ -686,32 +735,27 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
                 )
               )}
 
-              {/* Indicateur de réflexion avec l'orbe monochrome */}
-              {isThinking && (
-                <div
-                  className="aurelius-msg"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    padding: '4px 0',
-                  }}
-                >
-                  <div style={{ pointerEvents: 'none', marginLeft: '-6px' }}>
-                    <AureliusOrb status="thinking" size={44} prog={thinkingStep} accentMode="mono" />
-                  </div>
-                  <span
+              {/* Indicateur de réflexion dynamique (ThinkingOrbs qui morph selon l'étape) */}
+              {isThinking && (() => {
+                const currentStage = thinkingStagePlan[thinkingStep] || {
+                  state: 'thinking' as ThinkingOrbsState,
+                  label: isEn ? 'Thinking…' : 'Réflexion…',
+                };
+                return (
+                  <div
+                    className="aurelius-msg"
                     style={{
-                      fontSize: '13px',
-                      fontWeight: 500,
-                      color: 'rgba(250, 247, 242, 0.65)',
-                      letterSpacing: '-0.1px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: '6px 2px',
                     }}
                   >
-                    {thinkingLabels[thinkingStep]}
-                  </span>
-                </div>
-              )}
+                    <ThinkingOrbs state={currentStage.state} size={42} tone="current" interactive={false}>
+                      <ThinkingOrbs.Label shimmer>{currentStage.label}</ThinkingOrbs.Label>
+                    </ThinkingOrbs>
+                  </div>
+                );
+              })()}
             </>
           )}
         </div>
