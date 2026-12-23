@@ -109,6 +109,7 @@ const ADMIN_CUSTOMER_QUERY = `
         orders(first: 25, sortKey: PROCESSED_AT, reverse: true) {
           nodes {
             name
+            confirmationNumber
             displayFinancialStatus
             cancelledAt
             processedAt
@@ -350,10 +351,16 @@ export const lookupMembership = onRequest(
               String(kitAttr || "").toLowerCase().startsWith("oui"));
           if (isAwaitingSize && !sizingPending) {
             sizingPending = true;
-            const q = new URLSearchParams();
-            if (ord.name) q.set("order", String(ord.name));
-            q.set("email", rawEmail);
-            confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/confirmer-ma-taille?${q.toString()}`;
+            const cleanNum = String(ord.name || "").replace(/^#/, "").trim();
+            const confNum = String(ord.confirmationNumber || "").trim();
+            if (cleanNum && confNum) {
+              confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/sizing?id=${encodeURIComponent(`${cleanNum}-${confNum}`)}`;
+            } else {
+              const q = new URLSearchParams();
+              if (ord.name) q.set("order", String(ord.name));
+              q.set("email", rawEmail);
+              confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/sizing?${q.toString()}`;
+            }
           }
 
           const fulfillments: any[] = Array.isArray(ord?.fulfillments) ? ord.fulfillments : [];
@@ -466,6 +473,303 @@ export const submitAnonymousStudy = onRequest(
       res.status(200).json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || "firestore_error" });
+    }
+  }
+);
+
+const FINISH_LABELS_FR: Record<"silver" | "champagne" | "gunmetal" | "rose", string> = {
+  champagne: "Or Impérial",
+  silver: "Argent Titane",
+  gunmetal: "Noir Obsidienne",
+  rose: "Or Rose",
+};
+
+const SIZING_ORDER_QUERY = `
+  query AurelGetOrderForSizing($query: String!) {
+    orders(first: 1, query: $query) {
+      nodes {
+        id
+        name
+        confirmationNumber
+        email
+        note
+        tags
+        cancelledAt
+        customer {
+          id
+          firstName
+          email
+          sizeMetafield: metafield(namespace: "aurel", key: "ring_size") {
+            value
+          }
+        }
+        sizeMetafield: metafield(namespace: "aurel", key: "ring_size") {
+          value
+        }
+        lineItems(first: 10) {
+          nodes {
+            sku
+            title
+            variantTitle
+            customAttributes {
+              key
+              value
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+const SIZING_ORDER_UPDATE_MUTATION = `
+  mutation AurelOrderUpdateSizing($input: OrderInput!) {
+    orderUpdate(input: $input) {
+      order {
+        id
+        name
+        tags
+        note
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const SIZING_METAFIELDS_SET_MUTATION = `
+  mutation AurelSetRingSizeMetafields($metafields: [MetafieldsSetInput!]!) {
+    metafieldsSet(metafields: $metafields) {
+      metafields {
+        id
+        namespace
+        key
+        value
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+async function shopifyAdminGraphql(token: string, query: string, variables: Record<string, any>) {
+  const res = await fetch(
+    `https://${SHOPIFY_SHOP_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Shopify-Access-Token": token,
+      },
+      body: JSON.stringify({ query, variables }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`shopify_http_${res.status}`);
+  }
+  return (await res.json()) as any;
+}
+
+function parseSizingIdentifier(rawId: string, rawOrder: string, rawEmail: string): {
+  orderNum: string;
+  confirmationNumber: string;
+  email: string;
+} | null {
+  const idClean = rawId.trim();
+  if (idClean) {
+    const lastDash = idClean.lastIndexOf("-");
+    if (lastDash <= 0 || lastDash === idClean.length - 1) return null;
+    const orderNum = idClean.slice(0, lastDash).replace(/^#/, "").trim();
+    const confirmationNumber = idClean.slice(lastDash + 1).trim();
+    if (!orderNum || !confirmationNumber) return null;
+    return { orderNum, confirmationNumber, email: "" };
+  }
+  const orderNum = rawOrder.replace(/^#/, "").trim();
+  const email = rawEmail.trim().toLowerCase();
+  if (orderNum && email && email.includes("@")) {
+    return { orderNum, confirmationNumber: "", email };
+  }
+  return null;
+}
+
+/**
+ * Confirmation de taille bague 100 % automatique et sans login (https://aurelring.com/pages/sizing?id=<orderNum>-<confirmationNumber>)
+ * - GET  ?id=<orderNum>-<confirmationNumber> (ou ?order=...&email=...)
+ * - POST { id, size, addressNote? } (size entier 7..13)
+ */
+export const confirmRingSize = onRequest(
+  {
+    region: "europe-west1",
+    cors: true,
+    invoker: "public",
+    secrets: [SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET],
+    maxInstances: 10,
+  },
+  async (req, res) => {
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.status(405).json({ ok: false, error: "method_not_allowed" });
+      return;
+    }
+
+    const src = req.method === "GET" ? req.query : req.body || {};
+    const rawId = typeof src.id === "string" ? src.id : "";
+    const rawOrder = typeof src.order === "string" ? src.order : "";
+    const rawEmail = typeof src.email === "string" ? src.email : "";
+
+    const parsed = parseSizingIdentifier(rawId, rawOrder, rawEmail);
+    if (!parsed) {
+      res.status(400).json({ ok: false, error: "invalid_identifier" });
+      return;
+    }
+
+    try {
+      const token = await getShopifyAdminToken();
+      const gqlPayload = await shopifyAdminGraphql(token, SIZING_ORDER_QUERY, {
+        query: `name:#${parsed.orderNum}`,
+      });
+
+      const order = gqlPayload?.data?.orders?.nodes?.[0];
+      if (!order) {
+        res.status(404).json({ ok: false, error: "order_not_found" });
+        return;
+      }
+      if (order.cancelledAt) {
+        res.status(410).json({ ok: false, error: "order_cancelled" });
+        return;
+      }
+
+      // Security check: either exact Shopify confirmationNumber OR matching customer/order email
+      if (parsed.confirmationNumber) {
+        const expected = String(order.confirmationNumber || "").trim().toUpperCase();
+        if (!expected || expected !== parsed.confirmationNumber.toUpperCase()) {
+          res.status(403).json({ ok: false, error: "invalid_token" });
+          return;
+        }
+      } else if (parsed.email) {
+        const orderEmail = String(order.email || "").trim().toLowerCase();
+        const custEmail = String(order.customer?.email || "").trim().toLowerCase();
+        if (parsed.email !== orderEmail && parsed.email !== custEmail) {
+          res.status(403).json({ ok: false, error: "email_mismatch" });
+          return;
+        }
+      }
+
+      const items: any[] = order.lineItems?.nodes || [];
+      const ringItem = items.find((it) => matchSkuOrTitle(it, "AUREL-R1-", "aurel ring one")) || items[0];
+      const finishKey = ringItem ? inferRingFinish(ringItem) : undefined;
+      const finish = finishKey ? FINISH_LABELS_FR[finishKey] : "Titane";
+
+      const firstName =
+        typeof order.customer?.firstName === "string" && order.customer.firstName.trim()
+          ? order.customer.firstName.trim()
+          : "";
+
+      // Detect existing confirmed size from order metafield, taille-X tag, customer metafield, or line item
+      const existingTags: string[] = Array.isArray(order.tags) ? order.tags : [];
+      const tagSizeMatch = existingTags.find((t) => /^taille-(7|8|9|10|11|12|13)$/i.test(String(t).trim()));
+      const tagSize = tagSizeMatch ? parseInt(tagSizeMatch.replace(/^taille-/i, ""), 10) : undefined;
+
+      const attrs: Array<{ key?: string; value?: string }> = ringItem?.customAttributes || [];
+      const sizeAttr = attrs.find((a) => String(a?.key || "").toLowerCase() === "taille")?.value;
+
+      const currentSize =
+        inferRingSize(order.sizeMetafield?.value) ??
+        tagSize ??
+        inferRingSize(order.customer?.sizeMetafield?.value) ??
+        inferRingSize(sizeAttr) ??
+        inferRingSize(ringItem?.variantTitle) ??
+        null;
+
+      if (req.method === "GET") {
+        res.status(200).json({
+          ok: true,
+          firstName,
+          orderName: order.name,
+          finish,
+          finishKey: finishKey || null,
+          currentSize,
+        });
+        return;
+      }
+
+      // POST: validate size (integer 7..13) and persist to Shopify Order + Customer
+      const sizeNum = typeof src.size === "number" ? src.size : parseInt(String(src.size ?? ""), 10);
+      if (!Number.isInteger(sizeNum) || sizeNum < 7 || sizeNum > 13) {
+        res.status(400).json({ ok: false, error: "invalid_size" });
+        return;
+      }
+
+      const addressNote =
+        typeof src.addressNote === "string" ? src.addressNote.trim().slice(0, 300) : "";
+
+      // Replace any previous `taille-*` tag cleanly
+      const cleanedTags = existingTags.filter((t) => !/^taille-\d+$/i.test(String(t).trim()));
+      cleanedTags.push(`taille-${sizeNum}`);
+
+      // Update order note without wiping unrelated internal notes
+      const existingNoteLines = String(order.note || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !/^Taille confirmée\s*:/i.test(l) && !/^Note livraison \(taille\)\s*:/i.test(l));
+      existingNoteLines.push(`Taille confirmée : ${sizeNum}`);
+      if (addressNote) {
+        existingNoteLines.push(`Note livraison (taille) : ${addressNote}`);
+      }
+      const nextNote = existingNoteLines.join("\n");
+
+      const updateRes = await shopifyAdminGraphql(token, SIZING_ORDER_UPDATE_MUTATION, {
+        input: {
+          id: order.id,
+          tags: cleanedTags,
+          note: nextNote,
+        },
+      });
+
+      const orderErrors = updateRes?.data?.orderUpdate?.userErrors || [];
+      if (orderErrors.length > 0) {
+        res.status(502).json({ ok: false, error: "order_update_failed", details: orderErrors });
+        return;
+      }
+
+      // Set aurel.ring_size metafield on both Order and Customer (non-fatal if customer scope restricted)
+      const metafields: Array<Record<string, string>> = [
+        {
+          ownerId: order.id,
+          namespace: "aurel",
+          key: "ring_size",
+          type: "single_line_text_field",
+          value: String(sizeNum),
+        },
+      ];
+      if (order.customer?.id) {
+        metafields.push({
+          ownerId: order.customer.id,
+          namespace: "aurel",
+          key: "ring_size",
+          type: "single_line_text_field",
+          value: String(sizeNum),
+        });
+      }
+
+      try {
+        await shopifyAdminGraphql(token, SIZING_METAFIELDS_SET_MUTATION, { metafields });
+      } catch (_) {
+        // Order tag + note already persisted cleanly
+      }
+
+      res.status(200).json({
+        ok: true,
+        size: sizeNum,
+        orderName: order.name,
+        firstName,
+        finish,
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || "internal_error" });
     }
   }
 );

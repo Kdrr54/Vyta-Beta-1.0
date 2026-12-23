@@ -529,7 +529,7 @@ export async function fetchShopifyCustomerMembership(
         const q = new URLSearchParams();
         if (ord.name) q.set('order', String(ord.name));
         if (email) q.set('email', email);
-        confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/confirmer-ma-taille${q.toString() ? `?${q.toString()}` : ''}`;
+        confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/sizing${q.toString() ? `?${q.toString()}` : ''}`;
       }
 
       // Départ des 3 mois offerts : UNIQUEMENT depuis l'expédition/livraison de la bague (AUREL-R1-*),
