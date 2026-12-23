@@ -88,23 +88,23 @@ export const TabBar: React.FC = () => {
     return base;
   }, [isFemale, t]);
 
-  const activeIndex = useMemo(() => {
-    if (!isFemale && isSettingsOpen) return 3;
-    if (tab === 'health' || tab === 'sleep') return 0;
-    if (tab === 'nutrition') return 1;
-    if (tab === 'fit') return 2;
-    if (tab === 'cycle' && isFemale) return 3;
-    return 0;
+  const activeValue = useMemo(() => {
+    if (!isFemale && isSettingsOpen) return 'settings';
+    if (tab === 'health' || tab === 'sleep') return 'health';
+    if (tab === 'nutrition') return 'nutrition';
+    if (tab === 'fit') return 'fit';
+    if (tab === 'cycle' && isFemale) return 'cycle';
+    return 'health';
   }, [tab, isFemale, isSettingsOpen]);
 
-  const handleTabChange = (index: number) => {
+  const handleTabChange = (id: string) => {
     try {
       if (typeof window !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate(10);
       }
     } catch (_) {}
 
-    const item = navItems[index];
+    const item = navItems.find((n) => n.id === id);
     if (!item) return;
 
     if (item.id === 'settings') {
@@ -164,7 +164,7 @@ export const TabBar: React.FC = () => {
       <div style={{ pointerEvents: 'auto' }}>
         <LiquidGlassTabBar
           items={navItems}
-          activeIndex={activeIndex}
+          value={activeValue}
           onChange={handleTabChange}
         />
       </div>
