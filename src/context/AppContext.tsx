@@ -1487,7 +1487,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Hysteresis reset
       if (pct >= 25) localStorage.removeItem('vyta_notif_low_batt_sent');
-      if (pct <= 95) localStorage.removeItem('vyta_notif_full_batt_sent');
+      if (pct <= 95) {
+        localStorage.removeItem('vyta_notif_full_batt_sent');
+        localStorage.removeItem('vyta_full_batt_reached_at');
+      }
 
       // Alerte batterie faible (<= 20%, hors charge)
       if (pct <= 20 && !ring.isCharging && localStorage.getItem('vyta_notif_low_batt_sent') !== '1') {
@@ -1502,26 +1505,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       }
 
-      // Alerte batterie chargée à 100%
-      if (
-        pct === 100 &&
-        (ring.isCharging || (prevPct > 0 && prevPct < 100)) &&
-        localStorage.getItem('vyta_notif_full_batt_sent') !== '1'
-      ) {
-        localStorage.setItem('vyta_notif_full_batt_sent', '1');
-        cancelPlannedPush('aurel-battery-full-est');
-        dispatchApplePush(
-          isEn ? 'Battery Charged · 100%' : 'Batterie chargée à 100%',
-          isEn
-            ? 'Your Aurel Ring One is fully charged and ready to wear.'
-            : 'Votre Aurel Ring One est rechargée à 100% et prête à être portée.',
-          'battery'
-        );
-      }
-
-      // Notifications locales planifiées (fonctionnent même app complètement fermée / écran verrouillé)
-      if (ring.isCharging && pct < 100) {
-        // Délai réaliste incluant la fin de charge lente jusqu'à la LED verte fixe (~80s/% + 10 min)
+      // Alerte batterie chargée à 100 % : attendre 10 min de charge de finition (LED verte fixe sur le dock)
+      const FULL_CHARGE_TOPOFF_MS = 10 * 60 * 1000;
+      if (ring.isCharging && pct === 100) {
+        if (localStorage.getItem('vyta_notif_full_batt_sent') !== '1') {
+          const nowTs = Date.now();
+          let reachedAt = parseInt(localStorage.getItem('vyta_full_batt_reached_at') || '0', 10);
+          if (!reachedAt || reachedAt > nowTs) {
+            reachedAt = nowTs;
+            localStorage.setItem('vyta_full_batt_reached_at', String(reachedAt));
+          }
+          const remainingMs = FULL_CHARGE_TOPOFF_MS - (nowTs - reachedAt);
+          if (remainingMs <= 0) {
+            localStorage.setItem('vyta_notif_full_batt_sent', '1');
+            cancelPlannedPush('aurel-battery-full-est');
+            dispatchApplePush(
+              isEn ? 'Battery Charged · 100%' : 'Bague chargée à 100 %',
+              isEn
+                ? 'Your Aurel Ring One is fully charged and ready to wear.'
+                : 'Votre Aurel Ring One est rechargée à fond et prête à être portée.',
+              'battery'
+            );
+          } else {
+            // Planifie la notif pile à +10 min (fonctionne même app fermée / écran verrouillé)
+            schedulePlannedPush(
+              'aurel-battery-full-est',
+              isEn ? 'Battery Charged · 100%' : 'Bague chargée à 100 %',
+              isEn
+                ? 'Your Aurel Ring One is fully charged and ready to wear.'
+                : 'Votre Aurel Ring One est rechargée à fond et prête à être portée.',
+              Math.max(10, Math.ceil(remainingMs / 1000)),
+              'battery'
+            );
+          }
+        }
+      } else if (ring.isCharging && pct < 100) {
+        localStorage.removeItem('vyta_full_batt_reached_at');
+        // Délai réaliste incluant les 10 min de charge lente finale jusqu'à la LED verte fixe (~80s/% + 10 min)
         const estSeconds = Math.min(6000, Math.max(600, (100 - pct) * 80 + 600));
         schedulePlannedPush(
           'aurel-battery-full-est',
@@ -1533,6 +1553,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           'battery'
         );
       } else {
+        // Bague retirée du dock : on annule toute notif planifiée de fin de charge
+        localStorage.removeItem('vyta_full_batt_reached_at');
         cancelPlannedPush('aurel-battery-full-est');
       }
 
