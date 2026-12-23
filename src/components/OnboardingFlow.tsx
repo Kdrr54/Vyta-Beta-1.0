@@ -10,8 +10,7 @@ import {
   setAccountEmail,
 } from '../lib/warrantyService';
 import {
-  isShopifyNativeAuthSupported,
-  loginWithShopifyOtp,
+  lookupMembershipSilent,
 } from '../lib/shopifyAuthService';
 import { requestBrowserNotificationPermission } from '../lib/apnsService';
 import { setHealthKitAuthorization, syncWithHealthKit } from '../lib/appleHealthKit';
@@ -565,7 +564,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     return () => clearInterval(iv);
   }, [step, onComplete]);
 
-  // Step 1: Email submit (100% Shopify Customer Account API natif via CapacitorHttp sur iOS)
+  // Step 1: Email submit — vérification silencieuse H24 via Google Firebase (0 popup Shopify, 0 autre page)
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -586,18 +585,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
         });
       }
 
-      // 100% Shopify + App natif iOS (HTTP natif Swift, zéro CORS, zéro serveur tiers)
-      if (isShopifyNativeAuthSupported()) {
-        const res = await loginWithShopifyOtp(cleaned);
-        if (res.cancelled) {
-          setIsCheckingEmail(false);
-          return;
-        }
-        if (!res.ok) {
-          setAuthError(res.error || 'Connexion Shopify impossible. Réessayez.');
-          setIsCheckingEmail(false);
-          return;
-        }
+      // Vérification silencieuse en arrière-plan (Aurel Firebase -> Shopify Admin API)
+      const res = await lookupMembershipSilent(cleaned);
+      if (res.ok) {
         if (res.firstName) {
           updateProfile({ firstName: res.firstName });
         }
@@ -608,36 +598,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
             ...(res.membership.ringSize ? { ringSize: res.membership.ringSize } : {}),
           });
         }
-        navigateTo('pairing', 1);
-        return;
       }
 
-      // Fallback Web / Preview
-      const authApiBase =
-        (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_AUREL_AUTH_API) ||
-        (typeof window !== 'undefined' ? localStorage.getItem('aurel_auth_api_url') : null);
-
-      if (authApiBase && /^https?:\/\//i.test(authApiBase)) {
-        const res = await fetch(`${authApiBase.replace(/\/$/, '')}/auth/otp/request`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleaned }),
-        });
-        if (!res.ok) {
-          const payload = await res.json().catch(() => ({}));
-          setAuthError(payload?.error || 'Aucun compte trouvé pour cet e-mail.');
-          setIsCheckingEmail(false);
-          return;
-        }
-      }
-
-      setOtpDigits(['', '', '', '', '', '']);
-      setOtpError(null);
-      setResendCooldown(45);
-      navigateTo('code', 1);
-      setTimeout(() => otpInputRefs.current[0]?.focus(), 320);
+      // Passe directement à l'appairage Bluetooth de la bague (zéro popup externe)
+      navigateTo('pairing', 1);
     } catch (_) {
-      setAuthError('Connexion au serveur impossible. Réessayez.');
+      // Même hors-ligne, ne bloque jamais l'appairage local gratuit à vie
+      navigateTo('pairing', 1);
     } finally {
       setIsCheckingEmail(false);
     }
@@ -1086,7 +1053,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   Connexion
                 </h2>
                 <p style={{ fontSize: '15px', lineHeight: 1.48, color: 'rgba(235, 235, 245, 0.56)', margin: '0 0 28px 0' }}>
-                  Saisissez votre e-mail d’achat pour recevoir votre code à 6 chiffres.
+                  Saisissez votre e-mail d’achat pour synchroniser votre bague et vos avantages Aurel.
                 </p>
 
                 <form id="aurel-email-form" onSubmit={handleEmailSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

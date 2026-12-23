@@ -1,0 +1,471 @@
+import { onRequest } from "firebase-functions/v2/https";
+import { defineSecret } from "firebase-functions/params";
+import * as admin from "firebase-admin";
+
+admin.initializeApp();
+const db = admin.firestore();
+
+const SHOPIFY_CLIENT_ID = defineSecret("SHOPIFY_CLIENT_ID");
+const SHOPIFY_CLIENT_SECRET = defineSecret("SHOPIFY_CLIENT_SECRET");
+const SHOPIFY_SHOP_DOMAIN = "aurellabs.myshopify.com";
+const SHOPIFY_STORE_URL = "https://aurelring.com";
+const SHOPIFY_API_VERSION = "2025-10";
+
+// In-memory 23h token cache for Shopify OAuth Client Credentials Grant
+let cachedShopifyToken: { token: string; expiresAt: number } | null = null;
+
+async function getShopifyAdminToken(): Promise<string> {
+  if (cachedShopifyToken && Date.now() < cachedShopifyToken.expiresAt) {
+    return cachedShopifyToken.token;
+  }
+
+  const clientId = SHOPIFY_CLIENT_ID.value().trim();
+  const clientSecret = SHOPIFY_CLIENT_SECRET.value().trim();
+  if (!clientId || !clientSecret) {
+    throw new Error("missing_shopify_credentials");
+  }
+
+  const body = new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: clientId,
+    client_secret: clientSecret,
+  }).toString();
+
+  const res = await fetch(`https://${SHOPIFY_SHOP_DOMAIN}/admin/oauth/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+
+  if (!res.ok) {
+    throw new Error(`shopify_oauth_http_${res.status}`);
+  }
+
+  const data: any = await res.json();
+  if (!data?.access_token) {
+    throw new Error("shopify_oauth_no_token");
+  }
+
+  const ttlSec = typeof data.expires_in === "number" ? data.expires_in : 86399;
+  cachedShopifyToken = {
+    token: data.access_token,
+    expiresAt: Date.now() + Math.max(300, ttlSec - 3600) * 1000,
+  };
+  return cachedShopifyToken.token;
+}
+
+function matchSkuOrTitle(
+  item: { sku?: string | null; title?: string | null },
+  skuPrefix: string,
+  titleKeyword: string
+): boolean {
+  const sku = (item?.sku || "").trim().toUpperCase();
+  const title = (item?.title || "").trim().toLowerCase();
+  if (sku && sku.startsWith(skuPrefix.toUpperCase())) return true;
+  if (title && title.includes(titleKeyword.toLowerCase())) return true;
+  return false;
+}
+
+function inferRingFinish(item: {
+  sku?: string | null;
+  title?: string | null;
+  variantTitle?: string | null;
+}): "silver" | "champagne" | "gunmetal" | "rose" | undefined {
+  const sku = (item?.sku || "").trim().toUpperCase();
+  const text = `${item?.title || ""} ${item?.variantTitle || ""}`.toLowerCase();
+  if (sku.includes("GOLD") || text.includes("or") || text.includes("gold") || text.includes("champagne")) {
+    return "champagne";
+  }
+  if (sku.includes("BLACK") || text.includes("noir") || text.includes("black") || text.includes("gunmetal") || text.includes("matte")) {
+    return "gunmetal";
+  }
+  if (sku.includes("ROSE") || text.includes("rose")) return "rose";
+  if (sku.includes("SILVER") || text.includes("argent") || text.includes("silver") || text.includes("titane")) {
+    return "silver";
+  }
+  return undefined;
+}
+
+function inferRingSize(raw?: string | null): number | undefined {
+  if (!raw) return undefined;
+  const m = String(raw).match(/\b(6|7|8|9|10|11|12|13)\b/);
+  if (!m) return undefined;
+  const n = parseInt(m[1], 10);
+  return n >= 6 && n <= 13 ? n : undefined;
+}
+
+const ADMIN_CUSTOMER_QUERY = `
+  query AurelLookupByEmail($query: String!) {
+    customers(first: 1, query: $query) {
+      nodes {
+        firstName
+        email
+        founderMetafield: metafield(namespace: "aurel", key: "founder_number") {
+          value
+        }
+        sizeMetafield: metafield(namespace: "aurel", key: "ring_size") {
+          value
+        }
+        orders(first: 25, sortKey: PROCESSED_AT, reverse: true) {
+          nodes {
+            name
+            displayFinancialStatus
+            cancelledAt
+            processedAt
+            fulfillments(first: 5) {
+              createdAt
+              estimatedDeliveryAt
+              fulfillmentLineItems(first: 10) {
+                nodes {
+                  lineItem {
+                    sku
+                    title
+                  }
+                }
+              }
+            }
+            lineItems(first: 10) {
+              nodes {
+                sku
+                title
+                variantTitle
+                customAttributes {
+                  key
+                  value
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * Vérification silencieuse H24 des droits Shopify (Aurelius, Aurel Care 1Y/2Y, Pack MO/1Y/2Y,
+ * Édition Fondateur N° 000..200, taille bague) + vérification blacklist matériel Aurel Care™.
+ * Zéro popup navigateur iOS, zéro secret dans l'app mobile.
+ */
+export const lookupMembership = onRequest(
+  {
+    region: "europe-west1",
+    cors: true,
+    invoker: "public",
+    secrets: [SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET],
+    maxInstances: 10,
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "method_not_allowed" });
+      return;
+    }
+
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const rawMac = typeof req.body?.ringMac === "string" ? req.body.ringMac.trim().toUpperCase() : "";
+
+    if (!rawEmail || !rawEmail.includes("@") || !rawEmail.includes(".")) {
+      res.status(400).json({ error: "invalid_email" });
+      return;
+    }
+
+    // 1. Check Aurel Care™ stolen/replaced BLE hardware blacklist in Firestore
+    let blacklisted = false;
+    if (rawMac) {
+      try {
+        const doc = await db.collection("blacklisted_rings").doc(rawMac.replace(/:/g, "-")).get();
+        if (doc.exists && doc.data()?.blocked !== false) {
+          blacklisted = true;
+        }
+      } catch (_) {
+        // Non-blocking if Firestore collection doesn't exist yet
+      }
+    }
+
+    try {
+      const token = await getShopifyAdminToken();
+
+      const gqlRes = await fetch(
+        `https://${SHOPIFY_SHOP_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": token,
+          },
+          body: JSON.stringify({
+            query: ADMIN_CUSTOMER_QUERY,
+            variables: { query: `email:${rawEmail}` },
+          }),
+        }
+      );
+
+      if (!gqlRes.ok) {
+        res.status(502).json({ error: `shopify_http_${gqlRes.status}`, blacklisted });
+        return;
+      }
+
+      const payload: any = await gqlRes.json();
+      const customer = payload?.data?.customers?.nodes?.[0];
+
+      if (!customer) {
+        res.status(200).json({
+          found: false,
+          blacklisted,
+          membership: {
+            email: rawEmail,
+            founderNumber: null,
+            founderTotal: 200,
+            ringOwner: false,
+            aureliusActive: false,
+            aureliusPlan: "none",
+            aurelCareActive: false,
+            aurelCarePlan: "none",
+            source: "remote",
+            syncedAt: Date.now(),
+          },
+        });
+        return;
+      }
+
+      const firstName =
+        typeof customer.firstName === "string" && customer.firstName.trim()
+          ? customer.firstName.trim()
+          : undefined;
+
+      let founderNumber: number | null = null;
+      const rawFounder = customer.founderMetafield?.value;
+      if (rawFounder !== undefined && rawFounder !== null && rawFounder !== "") {
+        const parsedNum = parseInt(String(rawFounder), 10);
+        if (Number.isFinite(parsedNum) && parsedNum >= 0 && parsedNum <= 200) {
+          founderNumber = parsedNum;
+        }
+      }
+
+      let ringSize: number | undefined;
+      const rawSize = customer.sizeMetafield?.value;
+      if (rawSize !== undefined && rawSize !== null && rawSize !== "") {
+        const parsedSize = parseInt(String(rawSize), 10);
+        if (Number.isFinite(parsedSize) && parsedSize >= 6 && parsedSize <= 13) {
+          ringSize = parsedSize;
+        }
+      }
+
+      let aurelCareActive = false;
+      let aurelCarePlan: "aurel_care" | "pack_aurelius_care" | "legal_2y" | "none" = "none";
+      let aurelCareExpiresAt: string | undefined;
+      let aureliusActive = false;
+      let aureliusPlan: "trial_3m" | "aurelius_monthly" | "pack_aurelius_care" | "none" = "none";
+      let aureliusExpiresAt: string | undefined;
+
+      // Paid, non-cancelled, non-refunded orders (including Appstle monthly renewals & prepaid 1Y/2Y)
+      const orders: any[] = customer.orders?.nodes || [];
+      let hasRingOrder = false;
+      let ringFinish: "silver" | "champagne" | "gunmetal" | "rose" | undefined;
+      let sizingPending = false;
+      let sizingKitShipped = false;
+      let confirmSizeUrl: string | undefined;
+
+      for (const ord of orders) {
+        if (ord?.cancelledAt) continue;
+        const fin = String(ord?.displayFinancialStatus || "").toUpperCase();
+        if (fin === "REFUNDED" || fin === "VOIDED" || fin === "EXPIRED") continue;
+        const isPaid =
+          fin === "PAID" ||
+          fin === "PARTIALLY_PAID" ||
+          fin === "AUTHORIZED" ||
+          fin === "PARTIALLY_REFUNDED" ||
+          fin === "";
+        if (!isPaid) continue;
+
+        const items: any[] = ord?.lineItems?.nodes || [];
+        const orderMs = ord.processedAt ? new Date(ord.processedAt).getTime() : NaN;
+
+        // 1. Subscriptions & Prepaid Plans (Pack MO/1Y/2Y, Care 1Y/2Y, Aurelius MO)
+        for (const it of items) {
+          const sku = (it?.sku || "").trim().toUpperCase();
+          const titleLower = `${it?.title || ""} ${it?.variantTitle || ""}`.toLowerCase();
+          const isPack = sku.startsWith("AUREL-PACK") || titleLower.includes("pack aurelius care");
+          const isCareOnly = !isPack && (sku.startsWith("AUREL-CARE") || titleLower.includes("aurel care"));
+          const isAureliusOnly =
+            !isPack && !isCareOnly && (sku.startsWith("AUREL-AURELIUS") || titleLower.includes("aurelius"));
+
+          if (!Number.isFinite(orderMs)) continue;
+
+          if (isPack) {
+            const is2Y = sku.endsWith("-2Y") || /2\s*ans?|2\s*years?/.test(titleLower);
+            const is1Y = sku.endsWith("-1Y") || /1\s*an\b|1\s*year\b|annuel/.test(titleLower);
+            const durationDays = is2Y ? 730 : is1Y ? 365 : 35; // 35d grace for monthly Appstle billing
+            const expMs = orderMs + durationDays * 24 * 60 * 60 * 1000;
+            if (Date.now() < expMs) {
+              const expIso = new Date(expMs).toISOString();
+              aurelCareActive = true;
+              aurelCarePlan = "pack_aurelius_care";
+              aurelCareExpiresAt = expIso;
+              aureliusActive = true;
+              aureliusPlan = "pack_aurelius_care";
+              aureliusExpiresAt = expIso;
+            }
+          } else if (isCareOnly) {
+            const is2Y = sku.endsWith("-2Y") || /2\s*ans?|2\s*years?/.test(titleLower);
+            const is1Y = sku.endsWith("-1Y") || /1\s*an\b|1\s*year\b|annuel/.test(titleLower);
+            const durationDays = is2Y ? 730 : is1Y ? 365 : 35;
+            const expMs = orderMs + durationDays * 24 * 60 * 60 * 1000;
+            if (Date.now() < expMs && aurelCarePlan !== "pack_aurelius_care") {
+              aurelCareActive = true;
+              aurelCarePlan = "aurel_care";
+              aurelCareExpiresAt = new Date(expMs).toISOString();
+            }
+          } else if (isAureliusOnly) {
+            // Appstle monthly renewal or initial 3-month free SellingPlan order
+            const expMs = orderMs + 35 * 24 * 60 * 60 * 1000;
+            if (Date.now() < expMs && !aureliusActive) {
+              aureliusActive = true;
+              aureliusPlan = "aurelius_monthly";
+              aureliusExpiresAt = new Date(expMs).toISOString();
+            }
+          }
+        }
+
+        // 2. Aurel Ring One (90d Founder trial anchored to ring fulfillment, ignoring Sizing Kit)
+        const ringItem = items.find((it) => matchSkuOrTitle(it, "AUREL-R1-", "aurel ring one"));
+        if (ringItem) {
+          hasRingOrder = true;
+          if (!ringFinish) ringFinish = inferRingFinish(ringItem);
+
+          const attrs: Array<{ key?: string; value?: string }> = ringItem.customAttributes || [];
+          const sizeAttr = attrs.find((a) => String(a?.key || "").toLowerCase() === "taille")?.value;
+          const kitAttr = attrs.find((a) => String(a?.key || "").toLowerCase().includes("sizing"))?.value;
+
+          if (!ringSize) {
+            ringSize =
+              inferRingSize(sizeAttr) ??
+              inferRingSize(ringItem.variantTitle) ??
+              inferRingSize(ringItem.title);
+          }
+
+          const isAwaitingSize =
+            !ringSize &&
+            (String(sizeAttr || "").toLowerCase().includes("confirmer") ||
+              String(kitAttr || "").toLowerCase().startsWith("oui"));
+          if (isAwaitingSize && !sizingPending) {
+            sizingPending = true;
+            const q = new URLSearchParams();
+            if (ord.name) q.set("order", String(ord.name));
+            q.set("email", rawEmail);
+            confirmSizeUrl = `${SHOPIFY_STORE_URL}/pages/confirmer-ma-taille?${q.toString()}`;
+          }
+
+          const fulfillments: any[] = Array.isArray(ord?.fulfillments) ? ord.fulfillments : [];
+          const hasBreakdown = fulfillments.some(
+            (f) => Array.isArray(f?.fulfillmentLineItems?.nodes) && f.fulfillmentLineItems.nodes.length > 0
+          );
+          const ringFulfillments = fulfillments.filter((f) => {
+            const fli: any[] = f?.fulfillmentLineItems?.nodes || [];
+            if (fli.length > 0) {
+              return fli.some((n) => matchSkuOrTitle(n?.lineItem || {}, "AUREL-R1-", "aurel ring one"));
+            }
+            const hasKitLine = items.some((it) => matchSkuOrTitle(it, "AUREL-SIZING-KIT", "sizing kit"));
+            return !hasBreakdown && !hasKitLine;
+          });
+          const kitFulfilled = fulfillments.some((f) => {
+            const fli: any[] = f?.fulfillmentLineItems?.nodes || [];
+            return fli.some((n) => matchSkuOrTitle(n?.lineItem || {}, "AUREL-SIZING-KIT", "sizing kit"));
+          });
+          if (kitFulfilled && ringFulfillments.length === 0) {
+            sizingKitShipped = true;
+          }
+
+          const latestRingFulfillment = ringFulfillments[ringFulfillments.length - 1];
+          const deliveryAnchorIso =
+            latestRingFulfillment?.estimatedDeliveryAt ||
+            latestRingFulfillment?.createdAt ||
+            ord.processedAt;
+          const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
+
+          if (Number.isFinite(anchorMs)) {
+            const notYetShippedGraceMs = ringFulfillments.length === 0 ? 21 * 24 * 60 * 60 * 1000 : 0;
+            const trialEndMs = anchorMs + notYetShippedGraceMs + 90 * 24 * 60 * 60 * 1000;
+            if (!aureliusActive && Date.now() < trialEndMs) {
+              aureliusActive = true;
+              aureliusPlan = "trial_3m";
+              aureliusExpiresAt = new Date(trialEndMs).toISOString();
+            }
+            if (!aurelCareActive && aurelCarePlan === "none") {
+              aurelCarePlan = "legal_2y";
+              aurelCareExpiresAt = new Date(anchorMs + 730 * 24 * 60 * 60 * 1000).toISOString();
+            }
+          }
+        }
+      }
+
+      res.status(200).json({
+        found: true,
+        blacklisted,
+        firstName,
+        membership: {
+          email: rawEmail,
+          founderNumber,
+          founderTotal: 200,
+          ringOwner: hasRingOrder,
+          ringFinish,
+          ringSize,
+          sizingPending,
+          sizingKitShipped,
+          confirmSizeUrl,
+          aureliusActive,
+          aureliusPlan,
+          aureliusExpiresAt,
+          aurelCareActive,
+          aurelCarePlan,
+          aurelCareExpiresAt,
+          source: "remote",
+          syncedAt: Date.now(),
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "internal_error", blacklisted });
+    }
+  }
+);
+
+/**
+ * Collecte anonyme opt-in (RGPD / Apple 5.1.3) pour les études de progression Aurel.
+ * Jamais relié à un email, un nom ou un compte Shopify — uniquement UUID v4 local + moyennes.
+ */
+export const submitAnonymousStudy = onRequest(
+  {
+    region: "europe-west1",
+    cors: true,
+    invoker: "public",
+    maxInstances: 10,
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "method_not_allowed" });
+      return;
+    }
+    const { anonId, weekIndex, avgSleepMin, avgHrv, avgRestingBpm, avgRecovery } = req.body || {};
+    if (typeof anonId !== "string" || anonId.length < 16 || typeof weekIndex !== "number") {
+      res.status(400).json({ error: "invalid_payload" });
+      return;
+    }
+    try {
+      await db.collection("anonymous_studies").doc(`${anonId}_w${weekIndex}`).set(
+        {
+          anonId,
+          weekIndex,
+          avgSleepMin: typeof avgSleepMin === "number" ? avgSleepMin : null,
+          avgHrv: typeof avgHrv === "number" ? avgHrv : null,
+          avgRestingBpm: typeof avgRestingBpm === "number" ? avgRestingBpm : null,
+          avgRecovery: typeof avgRecovery === "number" ? avgRecovery : null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+      res.status(200).json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "firestore_error" });
+    }
+  }
+);

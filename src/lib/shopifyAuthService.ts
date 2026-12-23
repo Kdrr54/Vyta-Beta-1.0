@@ -3,12 +3,15 @@ import type { RingFinish } from '../types';
 import {
   AccountMembershipStatus,
   MEMBERSHIP_CACHE_TTL_MS,
+  getAccountEmail,
   getCachedMembership,
   saveCachedMembership,
   setAccountEmail,
 } from './warrantyService';
 
 export const SHOPIFY_STORE_URL = 'https://aurelring.com';
+export const AUREL_FIREBASE_LOOKUP_URL = 'https://lookupmembership-2zcksyfzxq-ew.a.run.app';
+export const AUREL_FIREBASE_STUDY_URL = 'https://submitanonymousstudy-2zcksyfzxq-ew.a.run.app';
 export const SHOPIFY_SHOP_ID = '110655504714';
 export const SHOPIFY_CLIENT_ID = '457fdc8a-7e58-4036-ba59-4192ad5223d4';
 export const SHOPIFY_CALLBACK_SCHEME = `shop.${SHOPIFY_SHOP_ID}.app`;
@@ -598,23 +601,116 @@ export async function fetchShopifyCustomerMembership(
   return { email, firstName, membership };
 }
 
+export interface SilentLookupResult {
+  ok: boolean;
+  found: boolean;
+  blacklisted?: boolean;
+  email: string;
+  firstName?: string;
+  membership?: AccountMembershipStatus;
+  error?: string;
+}
+
 /**
- * Revalidation silencieuse des droits Shopify au lancement de l'app (TTL 15 min) :
- * reflète automatiquement nouveaux abonnements, taille confirmée, résiliations ou remboursements.
+ * Vérification silencieuse H24 via Google Firebase (aurel-ring-prod -> Shopify Admin API).
+ * Zéro popup navigateur iOS, zéro secret côté mobile, synchro automatique permanente.
+ */
+export async function lookupMembershipSilent(
+  emailInput?: string | null,
+  ringMac?: string | null
+): Promise<SilentLookupResult> {
+  const email = (emailInput ?? getAccountEmail() ?? '').trim().toLowerCase();
+  if (!email || !email.includes('@') || !email.includes('.')) {
+    return { ok: false, found: false, email, error: 'Adresse e-mail invalide.' };
+  }
+
+  try {
+    const res = await nativeHttpPost(
+      AUREL_FIREBASE_LOOKUP_URL,
+      { 'Content-Type': 'application/json' },
+      { email, ...(ringMac ? { ringMac } : {}) }
+    );
+
+    if (res.status < 200 || res.status >= 300 || !res.data?.membership) {
+      return {
+        ok: false,
+        found: false,
+        email,
+        error: `Vérification indisponible (${res.status})`,
+      };
+    }
+
+    const membership = res.data.membership as AccountMembershipStatus;
+    setAccountEmail(email);
+    saveCachedMembership(membership);
+
+    return {
+      ok: true,
+      found: Boolean(res.data.found),
+      blacklisted: Boolean(res.data.blacklisted),
+      email,
+      firstName: typeof res.data.firstName === 'string' ? res.data.firstName : undefined,
+      membership,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      found: false,
+      email,
+      error: err?.message || 'Erreur réseau',
+    };
+  }
+}
+
+/**
+ * Revalidation silencieuse H24 des droits Shopify au lancement de l'app (TTL 15 min) :
+ * reflète automatiquement nouveaux abonnements, taille confirmée, résiliations ou remboursements
+ * sans jamais ouvrir de fenêtre navigateur.
  */
 export async function syncShopifyMembershipIfNeeded(
   force = false
 ): Promise<{ email: string | null; firstName?: string; membership: AccountMembershipStatus } | null> {
-  const session = getShopifySession();
-  if (!session) return null;
+  const savedEmail = getAccountEmail();
 
   if (!force) {
     const cached = getCachedMembership();
-    if (cached && cached.source === 'remote' && cached.syncedAt && Date.now() - cached.syncedAt < MEMBERSHIP_CACHE_TTL_MS) {
+    if (
+      cached &&
+      cached.source === 'remote' &&
+      (!savedEmail || cached.email === savedEmail) &&
+      cached.syncedAt &&
+      Date.now() - cached.syncedAt < MEMBERSHIP_CACHE_TTL_MS
+    ) {
       return { email: cached.email, membership: cached };
     }
   }
 
+  // 1. Voie principale silencieuse H24 : Firebase -> Shopify Admin API (zéro popup)
+  if (savedEmail) {
+    let ringMac: string | undefined;
+    try {
+      const rawRing = localStorage.getItem('vyta_ring_v1');
+      if (rawRing) {
+        const parsed = JSON.parse(rawRing);
+        if (typeof parsed?.macAddress === 'string' && parsed.macAddress) {
+          ringMac = parsed.macAddress;
+        }
+      }
+    } catch (_) {}
+
+    const silent = await lookupMembershipSilent(savedEmail, ringMac);
+    if (silent.ok && silent.membership) {
+      return {
+        email: silent.email,
+        firstName: silent.firstName,
+        membership: silent.membership,
+      };
+    }
+  }
+
+  // 2. Fallback session OAuth si existante
+  const session = getShopifySession();
+  if (!session) return null;
   return fetchShopifyCustomerMembership();
 }
 
