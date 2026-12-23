@@ -5,7 +5,7 @@ import {
   YukaAnalysis,
   YukaCriterion,
 } from '../types/calai';
-import { getStoredPrismKey } from './prismService';
+import { getStoredPrismKey, AUREL_VERTEX_PROXY_URL } from './prismService';
 import { toLocalDateKey } from '../data/health';
 
 const CALAI_STORAGE_PREFIX = 'vyta_calai_meals_';
@@ -212,6 +212,41 @@ async function callGeminiNutritionJson(
   const apiKey = getStoredPrismKey();
   if (!apiKey) {
     throw new Error('Clé API non disponible pour Aurelius Nutrition');
+  }
+
+  // Chemin principal sécurisé : Proxy Vertex AI Europe (Firebase Cloud Function, 0 clé dans l'app)
+  if (apiKey === 'vertex-proxy') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 24000);
+    try {
+      const res = await fetch(AUREL_VERTEX_PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task: 'nutrition',
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 1600,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        throw new Error(`Erreur serveur nutrition (${res.status})`);
+      }
+      const data = await res.json();
+      const candidateText = data?.text || data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!candidateText) {
+        throw new Error('Réponse vide du modèle');
+      }
+      const cleaned = candidateText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      return JSON.parse(cleaned);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   const candidateModels = [

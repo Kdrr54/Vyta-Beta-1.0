@@ -489,7 +489,7 @@ export const submitAnonymousStudy = onRequest(
 
 const FINISH_LABELS_FR: Record<"silver" | "champagne" | "gunmetal" | "rose", string> = {
   champagne: "Or Impérial",
-  silver: "Argent Titane",
+  silver: "Argent Brossé",
   gunmetal: "Noir Obsidienne",
   rose: "Or Rose",
 };
@@ -790,6 +790,134 @@ export const confirmRingSize = onRequest(
         finish,
       });
     } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || "internal_error" });
+    }
+  }
+);
+
+const GCP_PROJECT_ID = "aurel-ring-prod";
+const VERTEX_LOCATION = "europe-west1";
+
+function normalizeVertexParts(parts: any[]): any[] {
+  if (!Array.isArray(parts)) return [];
+  return parts.map((p) => {
+    if (p && p.inline_data) {
+      return {
+        inlineData: {
+          mimeType: p.inline_data.mime_type || p.inline_data.mimeType || "image/jpeg",
+          data: p.inline_data.data,
+        },
+      };
+    }
+    return p;
+  });
+}
+
+function normalizeVertexContents(contents: any[]): any[] {
+  if (!Array.isArray(contents)) return [];
+  return contents.map((c) => ({
+    role: c?.role === "model" ? "model" : "user",
+    parts: normalizeVertexParts(c?.parts || []),
+  }));
+}
+
+/**
+ * Proxy sécurisé Vertex AI (europe-west1, RGPD Europe, zéro clé API dans l'app mobile).
+ * Utilise le Service Account GCP du projet Aurel (300 $ de crédits Google Cloud).
+ * Sert Aurelius™ (chat santé) et CalAI (analyse photo repas / nutrition JSON).
+ */
+export const aureliusGenerate = onRequest(
+  {
+    region: "europe-west1",
+    cors: true,
+    invoker: "public",
+    memory: "512MiB",
+    timeoutSeconds: 60,
+    maxInstances: 20,
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "method_not_allowed" });
+      return;
+    }
+
+    const { contents, systemInstruction, generationConfig, task } = req.body || {};
+    if (!Array.isArray(contents) || contents.length === 0) {
+      res.status(400).json({ error: "missing_contents" });
+      return;
+    }
+
+    try {
+      const tokenObj = await admin.credential.applicationDefault().getAccessToken();
+      const accessToken = tokenObj?.access_token;
+      if (!accessToken) {
+        res.status(500).json({ error: "vertex_auth_failed" });
+        return;
+      }
+
+      const vertexBody: Record<string, any> = {
+        contents: normalizeVertexContents(contents),
+      };
+      if (systemInstruction) {
+        vertexBody.systemInstruction =
+          typeof systemInstruction === "string"
+            ? { parts: [{ text: systemInstruction }] }
+            : systemInstruction;
+      }
+      if (generationConfig && typeof generationConfig === "object") {
+        vertexBody.generationConfig = generationConfig;
+      }
+
+      const candidates: Array<{ location: string; model: string }> = [
+        { location: "global", model: "gemini-3-flash-preview" },
+        { location: "global", model: "gemini-2.5-flash" },
+        { location: "global", model: "gemini-2.5-flash-lite" },
+        { location: VERTEX_LOCATION, model: "gemini-2.5-flash" },
+      ];
+
+      let lastStatus = 502;
+      let lastBody = "";
+
+      for (const { location, model } of candidates) {
+        const host =
+          location === "global"
+            ? "aiplatform.googleapis.com"
+            : `${location}-aiplatform.googleapis.com`;
+        const url = `https://${host}/v1/projects/${GCP_PROJECT_ID}/locations/${location}/publishers/google/models/${model}:generateContent`;
+        const vRes = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify(vertexBody),
+        });
+
+        if (vRes.ok) {
+          const data: any = await vRes.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          res.status(200).json({
+            ok: true,
+            model,
+            location,
+            text,
+            candidates: data?.candidates || [],
+          });
+          return;
+        }
+
+        lastStatus = vRes.status;
+        lastBody = await vRes.text().catch(() => "");
+        console.warn(`[Aurel Vertex AI] ${location}/${model} failed (${vRes.status}):`, lastBody.slice(0, 300));
+      }
+
+      res.status(lastStatus >= 400 && lastStatus < 600 ? lastStatus : 502).json({
+        ok: false,
+        error: "vertex_generation_failed",
+        details: lastBody.slice(0, 400),
+      });
+    } catch (err: any) {
+      console.error("[Aurel Vertex AI] Error:", err);
       res.status(500).json({ ok: false, error: err?.message || "internal_error" });
     }
   }
