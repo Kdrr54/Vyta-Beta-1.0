@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
 
 export interface LiquidGlassTabItem {
   id: string;
@@ -51,6 +51,7 @@ const CSS = `
 .lgt-lens{
   position:absolute;
   top:0;
+  left:0;
   height:78px;
   border-radius:30px;
   z-index:2;
@@ -122,6 +123,7 @@ const CSS = `
 .lgt-rim{
   position:absolute;
   top:0;
+  left:0;
   height:78px;
   border-radius:30px;
   z-index:4;
@@ -235,7 +237,7 @@ export function LiquidGlassTabBar({
   const curRef = useRef<{ lens: number; lensW: number; x: number[] } | null>(null);
   const rafRef = useRef<number>(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     ensureStyles();
   }, []);
 
