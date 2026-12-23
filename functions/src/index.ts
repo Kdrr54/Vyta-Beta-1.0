@@ -207,6 +207,16 @@ export const lookupMembership = onRequest(
       }
 
       const payload: any = await gqlRes.json();
+      if (Array.isArray(payload?.errors) && payload.errors.length > 0 && !payload?.data?.customers) {
+        console.error("[Aurel lookupMembership] Shopify GraphQL error:", JSON.stringify(payload.errors));
+        res.status(502).json({
+          error: "shopify_graphql_error",
+          code: payload.errors[0]?.extensions?.code || "GRAPHQL_ERROR",
+          message: payload.errors[0]?.message || "Shopify GraphQL error",
+          blacklisted,
+        });
+        return;
+      }
       const customer = payload?.data?.customers?.nodes?.[0];
 
       if (!customer) {
@@ -631,6 +641,17 @@ export const confirmRingSize = onRequest(
       const gqlPayload = await shopifyAdminGraphql(token, SIZING_ORDER_QUERY, {
         query: `name:#${parsed.orderNum}`,
       });
+
+      if (Array.isArray(gqlPayload?.errors) && gqlPayload.errors.length > 0 && !gqlPayload?.data?.orders) {
+        console.error("[Aurel confirmRingSize] Shopify GraphQL error:", JSON.stringify(gqlPayload.errors));
+        res.status(502).json({
+          ok: false,
+          error: "shopify_graphql_error",
+          code: gqlPayload.errors[0]?.extensions?.code || "GRAPHQL_ERROR",
+          message: gqlPayload.errors[0]?.message || "Shopify GraphQL error",
+        });
+        return;
+      }
 
       const order = gqlPayload?.data?.orders?.nodes?.[0];
       if (!order) {
