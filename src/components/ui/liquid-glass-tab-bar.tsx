@@ -15,21 +15,21 @@ export interface LiquidGlassTabBarProps {
   className?: string;
 }
 
-const STYLE_ID = "aurel-lgt-3d-css";
+const STYLE_ID = "aurel-lgt-3d-css-v2";
 
 const CSS = `
 .lgt-dock{
   position:relative;
   width:min(368px, calc(100vw - 24px));
   height:78px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  display:block;
+  isolation:isolate;
   font-family:Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;
   -webkit-font-smoothing:antialiased;
   user-select:none;
   -webkit-user-select:none;
   -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
 }
 .lgt-dock *{box-sizing:border-box}
 
@@ -56,7 +56,7 @@ const CSS = `
   border-radius:30px;
   z-index:2;
   pointer-events:none;
-  will-change:transform,width;
+  will-change:transform;
   box-shadow:0 14px 28px -10px rgba(0,0,0,0.65);
 }
 .lgt-clip{
@@ -64,13 +64,17 @@ const CSS = `
   inset:0;
   border-radius:30px;
   overflow:hidden;
+  isolation:isolate;
+  -webkit-mask-image:-webkit-radial-gradient(white, black);
+  transform:translateZ(0);
+  -webkit-transform:translateZ(0);
   background:linear-gradient(
     180deg,
-    rgba(255,255,255,0.13) 0%,
-    rgba(16,18,22,0.42) 16%,
-    rgba(10,10,12,0.56) 50%,
-    rgba(16,18,22,0.42) 84%,
-    rgba(255,255,255,0.18) 100%
+    rgba(255,255,255,0.14) 0%,
+    rgba(16,18,22,0.44) 16%,
+    rgba(10,10,12,0.58) 50%,
+    rgba(16,18,22,0.44) 84%,
+    rgba(255,255,255,0.19) 100%
   );
   backdrop-filter:blur(14px) saturate(165%) brightness(1.08);
   -webkit-backdrop-filter:blur(14px) saturate(165%) brightness(1.08);
@@ -87,7 +91,7 @@ const CSS = `
   background:rgba(10,10,12,0.84);
 }
 
-/* Top & bottom blue chromatic refraction fringes (exact signature from the component) */
+/* Top & bottom blue chromatic refraction fringes */
 .lgt-fr{
   position:absolute;
   left:10px;
@@ -128,35 +132,51 @@ const CSS = `
   border-radius:30px;
   z-index:4;
   pointer-events:none;
-  will-change:transform,width;
+  will-change:transform;
   box-shadow:
     inset 0 0 0 1.25px rgba(236,240,242,0.56),
     inset 0 1.5px 1px -0.5px rgba(255,255,255,0.95),
     inset 0 -1.5px 1px -0.5px rgba(255,255,255,0.68);
 }
 
-/* Tab items */
+/* Tab items — 100% GPU composited via CSS vars (zero layout reflow at 60/120fps) */
 .lgt-item{
-  all:unset;
+  appearance:none;
+  -webkit-appearance:none;
+  background:transparent;
+  border:0;
+  padding:0;
+  margin:0;
+  font:inherit;
+  outline:none;
   box-sizing:border-box;
   cursor:pointer;
   -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
   position:absolute;
   top:10px;
+  left:0;
   height:58px;
   z-index:3;
   display:flex;
   flex-direction:column;
   align-items:center;
   justify-content:center;
-  transform:translate3d(-50%, 0, 0);
-  transition:transform .32s cubic-bezier(.2,.8,.2,1);
+  will-change:transform;
+  transform:translate3d(calc(var(--lgt-x, 0px) - 50%), 0, 0);
 }
-.lgt-item:active{
-  transform:translate3d(-50%, 1px, 0) scale(0.95);
+.lgt-item-inner{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  transition:transform .28s cubic-bezier(.2,.8,.2,1);
 }
-.lgt-item.on{
-  transform:translate3d(-50%, -2px, 0);
+.lgt-item:active .lgt-item-inner{
+  transform:translateY(1px) scale(0.94);
+}
+.lgt-item.on .lgt-item-inner{
+  transform:translateY(-2px);
 }
 .lgt-ic{
   display:flex;
@@ -164,7 +184,7 @@ const CSS = `
   justify-content:center;
   color:#58585E;
   transform:translateY(7px);
-  transition:color .24s ease, filter .24s ease, transform .32s cubic-bezier(.2,.8,.2,1);
+  transition:color .22s ease, filter .22s ease, transform .3s cubic-bezier(.2,.8,.2,1);
 }
 .lgt-item.on .lgt-ic{
   color:#FFFFFF;
@@ -181,7 +201,7 @@ const CSS = `
   white-space:nowrap;
   opacity:0;
   transform:translateY(4px);
-  transition:opacity .22s ease, transform .28s cubic-bezier(.2,.8,.2,1);
+  transition:opacity .2s ease, transform .26s cubic-bezier(.2,.8,.2,1);
 }
 .lgt-item.on .lgt-lbl{
   opacity:1;
@@ -192,6 +212,8 @@ const CSS = `
 function ensureStyles() {
   if (typeof document === "undefined") return;
   if (document.getElementById(STYLE_ID)) return;
+  const old = document.getElementById("aurel-lgt-3d-css");
+  if (old) old.remove();
   const el = document.createElement("style");
   el.id = STYLE_ID;
   el.textContent = CSS;
@@ -199,8 +221,7 @@ function ensureStyles() {
 }
 
 /**
- * Computes exact lens center X and gently repelled neighbor tab X positions
- * (replicating the Framer/21st.dev spring-pushed layout for any tab count).
+ * Computes exact lens center X, button slot width, and gently repelled neighbor tab X positions.
  */
 function computeTargets(dockWidth: number, count: number, activeIdx: number) {
   const padX = 12;
@@ -216,12 +237,11 @@ function computeTargets(dockWidth: number, count: number, activeIdx: number) {
   const xs = Array.from({ length: count }, (_, j) => {
     const base = padX + (j + 0.5) * slotW;
     if (j === activeIdx) return lensCenter;
-    // Slight liquid repulsion away from the enlarged overhanging lens
     const push = j < activeIdx ? -4 : 4;
     return base + push;
   });
 
-  return { lens: lensCenter, lensW, x: xs };
+  return { lens: lensCenter, lensW, slotW, x: xs };
 }
 
 export function LiquidGlassTabBar({
@@ -230,110 +250,148 @@ export function LiquidGlassTabBar({
   onChange,
   className = "",
 }: LiquidGlassTabBarProps) {
-  const dockRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const rimRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const curRef = useRef<{ lens: number; lensW: number; x: number[] } | null>(null);
+  const curRef = useRef<{ lens: number; lensW: number; slotW: number; x: number[] } | null>(null);
   const rafRef = useRef<number>(0);
+  const lastWidthRef = useRef<number>(0);
+  const activeIndexRef = useRef<number>(activeIndex);
+  const countRef = useRef<number>(items.length);
 
-  useLayoutEffect(() => {
-    ensureStyles();
-  }, []);
+  activeIndexRef.current = activeIndex;
+  countRef.current = items.length;
 
-  const paint = (state: { lens: number; lensW: number; x: number[] }) => {
+  const paint = (state: { lens: number; lensW: number; slotW: number; x: number[] }) => {
     const L = state.lens - state.lensW / 2;
+    const widthStr = `${state.lensW.toFixed(1)}px`;
+    const tx = `translate3d(${L.toFixed(2)}px, 0, 0)`;
+
     if (lensRef.current) {
-      lensRef.current.style.width = `${state.lensW.toFixed(1)}px`;
-      lensRef.current.style.transform = `translate3d(${L.toFixed(2)}px, 0, 0)`;
+      if (lensRef.current.style.width !== widthStr) lensRef.current.style.width = widthStr;
+      lensRef.current.style.transform = tx;
     }
     if (rimRef.current) {
-      rimRef.current.style.width = `${state.lensW.toFixed(1)}px`;
-      rimRef.current.style.transform = `translate3d(${L.toFixed(2)}px, 0, 0)`;
+      if (rimRef.current.style.width !== widthStr) rimRef.current.style.width = widthStr;
+      rimRef.current.style.transform = tx;
     }
+    const btnW = `${Math.floor(state.slotW)}px`;
     itemRefs.current.forEach((el, j) => {
       if (el && state.x[j] !== undefined) {
-        el.style.left = `${state.x[j].toFixed(2)}px`;
+        if (el.style.width !== btnW) el.style.width = btnW;
+        el.style.setProperty("--lgt-x", `${state.x[j].toFixed(2)}px`);
       }
     });
   };
 
+  // Synchronous style injection + frame-0 initial layout before first paint (zero flash/jump)
+  useLayoutEffect(() => {
+    ensureStyles();
+    const dock = dockRef.current;
+    if (!dock) return;
+    const w = dock.clientWidth || 356;
+    lastWidthRef.current = w;
+    if (!curRef.current || curRef.current.x.length !== items.length) {
+      const target = computeTargets(w, items.length, activeIndex);
+      curRef.current = { lens: target.lens, lensW: target.lensW, slotW: target.slotW, x: [...target.x] };
+      paint(curRef.current);
+    }
+  }, [items.length]);
+
+  // Dedicated ResizeObserver — ONLY snaps when dock width actually changes (never kills spring on tab switch)
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock || typeof ResizeObserver === "undefined") return;
+
+    const ro = new ResizeObserver(() => {
+      const el = dockRef.current;
+      if (!el) return;
+      const w = el.clientWidth || 356;
+      if (Math.abs(w - lastWidthRef.current) < 1) return;
+      lastWidthRef.current = w;
+      cancelAnimationFrame(rafRef.current);
+      const target = computeTargets(w, countRef.current, activeIndexRef.current);
+      curRef.current = { lens: target.lens, lensW: target.lensW, slotW: target.slotW, x: [...target.x] };
+      paint(curRef.current);
+    });
+    ro.observe(dock);
+    return () => ro.disconnect();
+  }, []);
+
+  // Damped spring animation when activeIndex changes (z = 0.53, wn = 11.1, ~14% overshoot)
   useEffect(() => {
     const dock = dockRef.current;
     if (!dock) return;
 
-    const syncImmediate = () => {
-      const w = dock.clientWidth || 356;
-      const target = computeTargets(w, items.length, activeIndex);
-      curRef.current = { lens: target.lens, lensW: target.lensW, x: [...target.x] };
-      paint(curRef.current);
-    };
+    const w = dock.clientWidth || lastWidthRef.current || 356;
+    lastWidthRef.current = w;
+    const to = computeTargets(w, items.length, activeIndex);
 
     if (!curRef.current || curRef.current.x.length !== items.length) {
-      syncImmediate();
-    } else {
-      // Exact damped spring from the original component: z = 0.53, wn = 11.1 (~14% overshoot, peak 0.33s)
-      const w = dock.clientWidth || 356;
-      const from = {
-        lens: curRef.current.lens,
-        lensW: curRef.current.lensW,
-        x: [...curRef.current.x],
-      };
-      const to = computeTargets(w, items.length, activeIndex);
-      cancelAnimationFrame(rafRef.current);
-
-      const reduce =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      if (reduce) {
-        curRef.current = { lens: to.lens, lensW: to.lensW, x: [...to.x] };
-        paint(curRef.current);
-      } else {
-        const z = 0.53;
-        const wn = 11.1;
-        const wd = wn * Math.sqrt(1 - z * z);
-        const k = z / Math.sqrt(1 - z * z);
-        const sp = (t: number) =>
-          t <= 0
-            ? 0
-            : 1 - Math.exp(-z * wn * t) * (Math.cos(wd * t) + k * Math.sin(wd * t));
-
-        const t0 = performance.now();
-        const tick = (now: number) => {
-          const t = (now - t0) / 1000;
-          const p = t > 1.15 ? 1 : sp(t);
-          curRef.current = {
-            lens: from.lens + (to.lens - from.lens) * p,
-            lensW: from.lensW + (to.lensW - from.lensW) * p,
-            x: from.x.map((v, j) => v + (to.x[j] - v) * p),
-          };
-          paint(curRef.current);
-          if (p !== 1) {
-            rafRef.current = requestAnimationFrame(tick);
-          }
-        };
-        rafRef.current = requestAnimationFrame(tick);
-      }
+      curRef.current = { lens: to.lens, lensW: to.lensW, slotW: to.slotW, x: [...to.x] };
+      paint(curRef.current);
+      return;
     }
 
-    const ro = new ResizeObserver(() => {
-      if (!dockRef.current) return;
-      const w = dockRef.current.clientWidth || 356;
-      const target = computeTargets(w, items.length, activeIndex);
-      curRef.current = { lens: target.lens, lensW: target.lensW, x: [...target.x] };
+    // Already at target — skip animation
+    if (Math.abs(curRef.current.lens - to.lens) < 0.25) {
+      curRef.current = { lens: to.lens, lensW: to.lensW, slotW: to.slotW, x: [...to.x] };
       paint(curRef.current);
-    });
-    ro.observe(dock);
+      return;
+    }
+
+    const from = {
+      lens: curRef.current.lens,
+      lensW: curRef.current.lensW,
+      slotW: curRef.current.slotW,
+      x: [...curRef.current.x],
+    };
+    cancelAnimationFrame(rafRef.current);
+
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      curRef.current = { lens: to.lens, lensW: to.lensW, slotW: to.slotW, x: [...to.x] };
+      paint(curRef.current);
+      return;
+    }
+
+    const z = 0.53;
+    const wn = 11.1;
+    const wd = wn * Math.sqrt(1 - z * z);
+    const k = z / Math.sqrt(1 - z * z);
+    const sp = (t: number) =>
+      t <= 0
+        ? 0
+        : 1 - Math.exp(-z * wn * t) * (Math.cos(wd * t) + k * Math.sin(wd * t));
+
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = (now - t0) / 1000;
+      const p = t > 1.15 ? 1 : sp(t);
+      curRef.current = {
+        lens: from.lens + (to.lens - from.lens) * p,
+        lensW: to.lensW,
+        slotW: to.slotW,
+        x: from.x.map((v, j) => v + (to.x[j] - v) * p),
+      };
+      paint(curRef.current);
+      if (p !== 1) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    rafRef.current = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(rafRef.current);
-      ro.disconnect();
     };
   }, [activeIndex, items.length]);
 
   return (
     <nav
-      ref={dockRef as any}
+      ref={dockRef}
       className={`lgt-dock ${className}`}
       aria-label="Main"
     >
@@ -364,10 +422,11 @@ export function LiquidGlassTabBar({
             aria-label={item.label}
             aria-current={isOn ? "page" : undefined}
             onClick={() => onChange?.(idx)}
-            style={{ width: `${Math.floor(340 / Math.max(1, items.length))}px` }}
           >
-            <span className="lgt-ic">{item.icon}</span>
-            <span className="lgt-lbl">{item.label}</span>
+            <span className="lgt-item-inner">
+              <span className="lgt-ic">{item.icon}</span>
+              <span className="lgt-lbl">{item.label}</span>
+            </span>
           </button>
         );
       })}
