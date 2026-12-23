@@ -38,12 +38,13 @@
 }
 
 .header-pillar-h {
-  height: 26px;
+  height: 28px;
   width: 100%;
-  max-width: 168px;
+  max-width: 162px;
   object-fit: contain;
   opacity: 0.95;
-  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.9)) brightness(1.15) contrast(1.15);
+  /* Avoid CSS filter: drop-shadow() on large PNGs — triggers iOS WKWebView 3x DPR shrink bug */
+  filter: brightness(1.15) contrast(1.15);
   display: block;
   transition: transform 220ms ease, opacity 220ms ease;
 }

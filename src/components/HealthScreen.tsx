@@ -517,10 +517,10 @@ export const HealthScreen: React.FC = () => {
         <div
           style={{
             position: 'absolute',
-            right: '-15px',
-            bottom: '-28px',
-            width: '205px',
-            height: '165px',
+            right: '-10px',
+            bottom: '-24px',
+            width: '195px',
+            height: '158px',
             pointerEvents: 'none',
             zIndex: 2,
           }}
@@ -532,8 +532,11 @@ export const HealthScreen: React.FC = () => {
               width: '100%',
               height: '100%',
               objectFit: 'contain',
-              transform: 'scale(1.12)',
-              filter: `${currentFinish.imgFilter} contrast(1.08) drop-shadow(0 16px 32px rgba(0, 0, 0, 0.95))`,
+              transform: 'scale(1.08)',
+              /* No CSS drop-shadow() — avoids iOS WKWebView 3x Retina shrink-to-top-left bug */
+              filter: currentFinish.imgFilter && currentFinish.imgFilter !== 'none'
+                ? `${currentFinish.imgFilter} contrast(1.08)`
+                : 'contrast(1.08)',
             }}
           />
         </div>
