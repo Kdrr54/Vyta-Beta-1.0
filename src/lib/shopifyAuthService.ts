@@ -422,20 +422,20 @@ export async function fetchShopifyCustomerMembership(
     if (String(c?.status || '').toUpperCase() !== 'ACTIVE') continue;
     const lines: any[] = c?.lines?.nodes || [];
     for (const ln of lines) {
-      if (matchSkuOrTitle(ln, 'AUREL-PACK-MO', 'pack aurelius care')) {
+      if (matchSkuOrTitle(ln, 'AUREL-PACK', 'pack aurelius care')) {
         aurelCareActive = true;
         aurelCarePlan = 'pack_aurelius_care';
         aurelCareExpiresAt = c.nextBillingDate || undefined;
         aureliusActive = true;
         aureliusPlan = 'pack_aurelius_care';
         aureliusExpiresAt = c.nextBillingDate || undefined;
-      } else if (matchSkuOrTitle(ln, 'AUREL-CARE-MO', 'aurel care')) {
+      } else if (matchSkuOrTitle(ln, 'AUREL-CARE', 'aurel care')) {
         if (aurelCarePlan !== 'pack_aurelius_care') {
           aurelCareActive = true;
           aurelCarePlan = 'aurel_care';
           aurelCareExpiresAt = c.nextBillingDate || undefined;
         }
-      } else if (matchSkuOrTitle(ln, 'AUREL-AURELIUS-MO', 'aurelius')) {
+      } else if (matchSkuOrTitle(ln, 'AUREL-AURELIUS', 'aurelius')) {
         if (!aureliusActive) {
           aureliusActive = true;
           aureliusPlan = 'aurelius_monthly';
@@ -464,6 +464,41 @@ export async function fetchShopifyCustomerMembership(
     if (!isPaid) continue;
 
     const items: any[] = ord?.lineItems?.nodes || [];
+    const orderMs = ord.processedAt ? new Date(ord.processedAt).getTime() : NaN;
+
+    // 3a. Prepaid 1-year / 2-year Aurel Care & Pack Aurelius Care in paid orders
+    for (const it of items) {
+      const sku = (it?.sku || '').trim().toUpperCase();
+      const titleLower = `${it?.title || ''} ${it?.variantTitle || ''}`.toLowerCase();
+      const isPack = sku.startsWith('AUREL-PACK-') || titleLower.includes('pack aurelius care');
+      const isCareOnly = !isPack && (sku.startsWith('AUREL-CARE-') || titleLower.includes('aurel care'));
+
+      if ((isPack || isCareOnly) && Number.isFinite(orderMs)) {
+        const is2Y = sku.endsWith('-2Y') || /2\s*ans?|2\s*years?/.test(titleLower);
+        const is1Y = sku.endsWith('-1Y') || /1\s*an\b|1\s*year\b|annuel/.test(titleLower);
+        const durationDays = is2Y ? 730 : is1Y ? 365 : 0;
+
+        if (durationDays > 0) {
+          const expMs = orderMs + durationDays * 24 * 60 * 60 * 1000;
+          if (Date.now() < expMs) {
+            const expIso = new Date(expMs).toISOString();
+            if (isPack) {
+              aurelCareActive = true;
+              aurelCarePlan = 'pack_aurelius_care';
+              aurelCareExpiresAt = expIso;
+              aureliusActive = true;
+              aureliusPlan = 'pack_aurelius_care';
+              aureliusExpiresAt = expIso;
+            } else if (aurelCarePlan !== 'pack_aurelius_care') {
+              aurelCareActive = true;
+              aurelCarePlan = 'aurel_care';
+              aurelCareExpiresAt = expIso;
+            }
+          }
+        }
+      }
+    }
+
     const ringItem = items.find((it) => matchSkuOrTitle(it, 'AUREL-R1-', 'aurel ring one'));
     if (ringItem) {
       hasRingOrder = true;
@@ -521,7 +556,6 @@ export async function fetchShopifyCustomerMembership(
         latestRingFulfillment?.createdAt ||
         ord.processedAt;
 
-      const orderMs = ord.processedAt ? new Date(ord.processedAt).getTime() : NaN;
       const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
       if (Number.isFinite(anchorMs)) {
