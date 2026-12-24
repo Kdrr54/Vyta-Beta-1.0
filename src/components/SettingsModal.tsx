@@ -713,18 +713,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {[
                     {
-                      id: '30min',
+                      id: 'performance',
                       title: 'Performance',
-                      sub: '30m · ~3j',
+                      sub: 'H24 · ~2j',
                       bio: isEn
-                        ? 'HR & Temp every 30 min · HRV & SpO2 overnight only (wake auto-off).'
-                        : 'FC & Temp toutes les 30 min · VRC & SpO2 la nuit uniquement (coupure au réveil).',
+                        ? 'All sensors 24/7: HR & Temp every 30 min + continuous SpO2 & HRV day and night.'
+                        : 'Toutes les infos H24 : FC & Temp toutes les 30 min + SpO2 & VRC jour et nuit.',
                       accent: '#FAF7F2',
                       accentBg: 'rgba(255, 255, 255, 0.09)',
-                      accentBorder: 'rgba(255, 255, 255, 0.32)',
+                      accentBorder: 'rgba(255, 255, 255, 0.34)',
                       accentGlow: 'none',
                       isActive: (sensorIntervals?.heartRate || '1h') === '30min',
                       action: () => {
@@ -734,25 +734,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                           hrv: '30min',
                           spo2: '30min',
                           temperature: '30min',
-                          stress: '30min',
-                          bloodPressure: '30min',
-                          glucose: '30min',
+                          stress: 'pause',
+                          bloodPressure: 'pause',
+                          glucose: 'pause',
                           respiratory: '30min',
                         });
                       },
                     },
                     {
-                      id: '1h',
-                      title: 'Endurance',
-                      sub: '1h · ~5–6j',
+                      id: 'balanced',
+                      title: isEn ? 'Balanced' : 'Équilibré',
+                      sub: '1h · ~3j',
                       bio: isEn
-                        ? 'HR & Temp every 1h · HRV & SpO2 overnight only (max battery).'
-                        : 'FC & Temp chaque 1 h · VRC & SpO2 la nuit uniquement (autonomie max).',
-                      accent: '#30D158',
-                      accentBg: 'rgba(48, 209, 88, 0.11)',
-                      accentBorder: 'rgba(48, 209, 88, 0.45)',
-                      accentGlow: '0 0 16px rgba(48, 209, 88, 0.14)',
-                      isActive: sensorIntervals?.heartRate === '1h',
+                        ? 'HR & Temp every 1h by day · HRV & SpO2 overnight only (auto-off at wake).'
+                        : 'FC & Temp chaque 1 h la journée · VRC & SpO2 la nuit uniquement (coupure au réveil).',
+                      accent: '#D9F970',
+                      accentBg: 'rgba(217, 249, 112, 0.09)',
+                      accentBorder: 'rgba(217, 249, 112, 0.38)',
+                      accentGlow: '0 0 14px rgba(217, 249, 112, 0.12)',
+                      isActive:
+                        (sensorIntervals?.heartRate || '1h') === '1h' &&
+                        !(sensorIntervals?.spo2 === 'pause' && sensorIntervals?.hrv === 'pause'),
                       action: () => {
                         triggerHaptic();
                         updateSensorIntervals({
@@ -760,10 +762,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                           hrv: '1h',
                           spo2: '1h',
                           temperature: '1h',
-                          stress: '1h',
-                          bloodPressure: '1h',
-                          glucose: '1h',
+                          stress: 'pause',
+                          bloodPressure: 'pause',
+                          glucose: 'pause',
                           respiratory: '1h',
+                        });
+                      },
+                    },
+                    {
+                      id: 'endurance',
+                      title: 'Endurance',
+                      sub: '1h · ~5–6j',
+                      bio: isEn
+                        ? 'HR, Temp & Sleep every 1h · SpO2 & HRV OFF day & night (on-demand only).'
+                        : 'Tout sauf SpO2 & VRC (coupés jour et nuit, mesurables à la demande) — autonomie max.',
+                      accent: '#30D158',
+                      accentBg: 'rgba(48, 209, 88, 0.11)',
+                      accentBorder: 'rgba(48, 209, 88, 0.45)',
+                      accentGlow: '0 0 16px rgba(48, 209, 88, 0.14)',
+                      isActive:
+                        sensorIntervals?.heartRate === '1h' &&
+                        sensorIntervals?.spo2 === 'pause' &&
+                        sensorIntervals?.hrv === 'pause',
+                      action: () => {
+                        triggerHaptic();
+                        updateSensorIntervals({
+                          heartRate: '1h',
+                          hrv: 'pause',
+                          spo2: 'pause',
+                          temperature: '1h',
+                          stress: 'pause',
+                          bloodPressure: 'pause',
+                          glucose: 'pause',
+                          respiratory: 'pause',
                         });
                       },
                     },

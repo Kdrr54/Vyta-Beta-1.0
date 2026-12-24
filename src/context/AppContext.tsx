@@ -334,12 +334,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 60;
   };
 
+  const intervalsToPowerMode = (
+    intervals?: Partial<SensorIntervals>
+  ): 'performance' | 'balanced' | 'endurance' | 'pause' => {
+    const hr = intervals?.heartRate || '1h';
+    if (hr === 'pause') return 'pause';
+    if (hr === '15min' || hr === '30min') return 'performance';
+    if (intervals?.spo2 === 'pause' && intervals?.hrv === 'pause') return 'endurance';
+    return 'balanced';
+  };
+
   const updateSensorIntervals = (partial: Partial<SensorIntervals>) => {
     setSensorIntervals(prev => {
       const next = { ...prev, ...partial };
-      const hr = partial.heartRate || next.heartRate;
-      const mins = intervalOptionToMinutes(hr);
-      qringBle.setAllSensorIntervals(mins, true);
+      const mins = intervalOptionToMinutes(next.heartRate);
+      const mode = intervalsToPowerMode(next);
+      qringBle.setAllSensorIntervals(mins, true, mode);
       try {
         localStorage.setItem('vyta_sensor_intervals', JSON.stringify(next));
       } catch (e) {}
@@ -349,7 +359,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const mins = intervalOptionToMinutes(sensorIntervals?.heartRate);
-    qringBle.setAllSensorIntervals(mins, false);
+    const mode = intervalsToPowerMode(sensorIntervals);
+    qringBle.setAllSensorIntervals(mins, false, mode);
   }, []);
 
 

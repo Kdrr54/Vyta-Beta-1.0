@@ -71,11 +71,11 @@ export const defaultSensorIntervals: SensorIntervals = {
  * Calcule l'autonomie estimée de la bague (en jours) selon les fréquences d'échantillonnage des capteurs (30 min ou 1h)
  */
 export function calculateEstimatedBatteryDays(intervals: SensorIntervals): number {
-  const mode = intervals?.heartRate || '1h';
-  if (mode === 'pause') return 7;
-  if (mode === '15min') return 2;
-  if (mode === '30min') return 3;
-  return 5;
+  const hr = intervals?.heartRate || '1h';
+  if (hr === 'pause') return 7;
+  if (hr === '15min' || hr === '30min') return 2;
+  if (intervals?.spo2 === 'pause' && intervals?.hrv === 'pause') return 5;
+  return 3;
 }
 
 /**

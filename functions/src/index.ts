@@ -110,6 +110,10 @@ const ADMIN_CUSTOMER_QUERY = `
           nodes {
             name
             confirmationNumber
+            tags
+            sizeMetafield: metafield(namespace: "aurel", key: "ring_size") {
+              value
+            }
             displayFinancialStatus
             cancelledAt
             processedAt
@@ -339,6 +343,18 @@ export const lookupMembership = onRequest(
         }
 
         // 2. Aurel Ring One (90d Founder trial anchored to ring fulfillment, ignoring Sizing Kit)
+        const ordTags: string[] = Array.isArray(ord?.tags) ? ord.tags : [];
+        if (founderNumber === null) {
+          const fTag = ordTags.find((t) => /^(fondateur|founder)[-_#]?(\d{1,3})$/i.test(String(t).trim()));
+          if (fTag) {
+            const m = String(fTag).trim().match(/(\d{1,3})$/);
+            if (m) {
+              const n = parseInt(m[1], 10);
+              if (n >= 0 && n <= 200) founderNumber = n;
+            }
+          }
+        }
+
         const ringItem = items.find((it) => matchSkuOrTitle(it, "AUREL-R1-", "aurel ring one"));
         if (ringItem) {
           hasRingOrder = true;
@@ -347,9 +363,13 @@ export const lookupMembership = onRequest(
           const attrs: Array<{ key?: string; value?: string }> = ringItem.customAttributes || [];
           const sizeAttr = attrs.find((a) => String(a?.key || "").toLowerCase() === "taille")?.value;
           const kitAttr = attrs.find((a) => String(a?.key || "").toLowerCase().includes("sizing"))?.value;
+          const ordTagSizeMatch = ordTags.find((t) => /^taille-(6|7|8|9|10|11|12|13)$/i.test(String(t).trim()));
+          const ordTagSize = ordTagSizeMatch ? parseInt(ordTagSizeMatch.replace(/^taille-/i, ""), 10) : undefined;
 
           if (!ringSize) {
             ringSize =
+              inferRingSize(ord?.sizeMetafield?.value) ??
+              ordTagSize ??
               inferRingSize(sizeAttr) ??
               inferRingSize(ringItem.variantTitle) ??
               inferRingSize(ringItem.title);

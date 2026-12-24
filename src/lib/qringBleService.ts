@@ -269,7 +269,9 @@ class QRingBleService {
   private activeActivityRefreshPromise: Promise<boolean> | null = null;
   // Default 60-minute autonomous cadence (0 continuous, preserves 5-7d ring battery)
   private configuredIntervalMinutes = 60;
+  private configuredPowerMode: 'performance' | 'balanced' | 'endurance' | 'pause' = 'balanced';
   private lastProgrammedIntervalMinutes: number | null = null;
+  private lastProgrammedPowerMode: 'performance' | 'balanced' | 'endurance' | 'pause' | null = null;
   private isApplyingSensorConfig = false;
   private activeSensorConfigPromise: Promise<boolean> | null = null;
   private lastIntervalFixAt = 0;
@@ -2068,14 +2070,28 @@ class QRingBleService {
    */
   public async setAllSensorIntervals(
     minutes?: number,
-    force: boolean = false
+    force: boolean = false,
+    mode?: 'performance' | 'balanced' | 'endurance' | 'pause'
   ): Promise<boolean> {
     const rawMins = minutes ?? this.configuredIntervalMinutes;
     const mins = rawMins <= 0 ? 0 : rawMins <= 30 ? 30 : 60;
+    let resolvedMode: 'performance' | 'balanced' | 'endurance' | 'pause' =
+      mode ||
+      (mins === 0 ? 'pause' : mins === 30 ? 'performance' : this.configuredPowerMode);
+    if (!mode && typeof window !== 'undefined') {
+      try {
+        const savedMode = localStorage.getItem('vyta_ring_power_mode');
+        if (savedMode === 'performance' || savedMode === 'balanced' || savedMode === 'endurance' || savedMode === 'pause') {
+          resolvedMode = savedMode;
+        }
+      } catch (_) {}
+    }
     this.configuredIntervalMinutes = mins;
+    this.configuredPowerMode = resolvedMode;
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('vyta_ring_interval', String(mins));
+        localStorage.setItem('vyta_ring_power_mode', resolvedMode);
       }
     } catch (_) {}
 
@@ -2083,7 +2099,7 @@ class QRingBleService {
       return false;
     }
 
-    if (!force && this.lastProgrammedIntervalMinutes === mins) {
+    if (!force && this.lastProgrammedIntervalMinutes === mins && this.lastProgrammedPowerMode === resolvedMode) {
       return true;
     }
 
@@ -2094,8 +2110,9 @@ class QRingBleService {
     this.activeSensorConfigPromise = (async () => {
       this.isApplyingSensorConfig = true;
       try {
-        const isActive = mins > 0;
-        const isPerformance = mins === 30;
+        const isActive = mins > 0 && resolvedMode !== 'pause';
+        const isPerformance = resolvedMode === 'performance';
+        const isEndurance = resolvedMode === 'endurance';
         const stepMin = isPerformance ? 30 : 60;
 
         // 1. Read hardware register parameters first via serial queue (0 LEDs)
@@ -2149,9 +2166,11 @@ class QRingBleService {
           await this.executeSdkCmd(0x36, [0x01], 340);
         }
 
-        // 4. Configure Scheduled SpO2 (0x2C — BloodOxygenSettingReq: smart night window only, OFF during daytime & Pause)
-        const wantNightSensors = isActive && this.isNightSleepSensorWindow();
-        const wantSpo2 = wantNightSensors;
+        // 4. Configure Scheduled SpO2 (0x2C — BloodOxygenSettingReq):
+        //   - Performance : ON H24 (30m)
+        //   - Équilibré   : ON la nuit uniquement (60m, coupé au réveil)
+        //   - Endurance   : OFF H24 (même la nuit, mesurable à la demande)
+        const wantSpo2 = isActive && (isPerformance || (!isEndurance && this.isNightSleepSensorWindow()));
         const validSpo2Int = isPerformance ? 30 : 60;
         await this.executeSdkCmd(0x2C, [0x02, wantSpo2 ? 0x01 : 0x00, validSpo2Int], 360);
         let spo2Verify = await this.executeSdkCmd(0x2C, [0x01], 360);
@@ -2160,8 +2179,11 @@ class QRingBleService {
           spo2Verify = await this.executeSdkCmd(0x2C, [0x01], 340);
         }
 
-        // 5. Configure Scheduled HRV (0x38 — HrvSettingReq: smart night window only like Oura, saves ~14x 60s green LEDs/day)
-        const wantHrv = wantNightSensors;
+        // 5. Configure Scheduled HRV (0x38 — HrvSettingReq):
+        //   - Performance : ON H24
+        //   - Équilibré   : ON la nuit uniquement (coupé au réveil)
+        //   - Endurance   : OFF H24 (même la nuit, mesurable à la demande)
+        const wantHrv = isActive && (isPerformance || (!isEndurance && this.isNightSleepSensorWindow()));
         await this.executeSdkCmd(0x38, [0x02, wantHrv ? 0x01 : 0x00], 360);
         const hrvVerify = await this.executeSdkCmd(0x38, [0x01], 360);
 
@@ -2197,6 +2219,7 @@ class QRingBleService {
         }
 
         this.lastProgrammedIntervalMinutes = mins;
+        this.lastProgrammedPowerMode = resolvedMode;
         this.hardwareConfigStatus = {
           ...this.hardwareConfigStatus,
           hrEnabled: confirmedHrEnabled,
