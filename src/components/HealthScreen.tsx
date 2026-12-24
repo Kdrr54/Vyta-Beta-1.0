@@ -376,7 +376,7 @@ export const HealthScreen: React.FC = () => {
                 textOverflow: 'ellipsis',
               }}
             >
-              {language === 'fr' ? 'Intelligence biologique & analyse clinique en direct' : 'Live biological intelligence & clinical insights'}
+              {language === 'fr' ? 'Coach biométrique en direct' : 'Live biometric coach'}
             </p>
           </div>
         </div>

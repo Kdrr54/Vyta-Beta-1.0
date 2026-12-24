@@ -2520,8 +2520,8 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({ metricId, 
                 }}
               >
                 {isEn
-                  ? "Smart rings track respiratory rate via Respiratory Sinus Arrhythmia (RSA) during sleep and restful naps. During active wakefulness, hand movement naturally prevents optical breath detection, so tracking focuses on sleep periods."
-                  : "Les bagues connectées mesurent la fréquence respiratoire par arythmie sinusale respiratoire (RSA) durant le sommeil et les siestes. En éveil actif, les mouvements des mains empêchent la détection optique : l'enregistrement se concentre donc sur vos plages de repos."}
+                  ? "Smart rings track respiratory rate via natural respiratory heart-rate modulation (RSA) during sleep and restful naps. During active wakefulness, hand movement naturally prevents optical breath detection, so tracking focuses on sleep periods."
+                  : "Les bagues connectées mesurent la fréquence respiratoire par modulation respiratoire du rythme cardiaque (RSA) durant le sommeil et les siestes. En éveil actif, les mouvements des mains empêchent la détection optique : l'enregistrement se concentre donc sur vos plages de repos."}
               </div>
             </div>
           </div>

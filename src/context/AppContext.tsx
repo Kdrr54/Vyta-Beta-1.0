@@ -3,6 +3,7 @@ import { TabType, AppTheme, RingFinish, BiologicalSex, UserProfile, RingDevice, 
 import { TODAY_INDEX, weekMetrics, ringDevice as defaultRing, defaultSensorIntervals, createEmptyWeekMetrics, emptyDayMetrics, calculateEstimatedBatteryDays, refreshCalendar, computeRealCurrentWeek, toLocalDateKey } from '../data/health';
 import { checkWarrantyForEmail } from '../lib/warrantyService';
 import { syncShopifyMembershipIfNeeded } from '../lib/shopifyAuthService';
+import { submitWeeklyAnonymousStudyIfOptedIn } from '../lib/anonymousStudyService';
 import { dispatchApplePush, requestBrowserNotificationPermission, schedulePlannedPush, scheduleDailyPush, cancelPlannedPush } from '../lib/apnsService';
 import { Language, TranslationKey, getTranslation, detectDefaultLanguage } from '../lib/i18n';
 import { qringBle, BleRingData } from '../lib/qringBleService';
@@ -230,6 +231,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const shopify = await syncShopifyMembershipIfNeeded(false);
         if (!active) return;
+        if (shopify?.blacklisted) {
+          qringBle.disconnect().catch(() => {});
+          updateRing({ isConnected: false });
+        }
         if (shopify?.membership) {
           const m = shopify.membership;
           updateRing({
@@ -1344,6 +1349,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch (_) {}
     }
   }, [weekData, currentWeekCalendar.weekId, weekOffset]);
+
+  // Études anonymes de progression (Opt-in RGPD / Apple 5.1.3 — 100% inactif par défaut)
+  useEffect(() => {
+    submitWeeklyAnonymousStudyIfOptedIn(weekData).catch(() => {});
+  }, [weekData]);
 
   // Moteur de simulation accélérée (1 seconde réelle = 1 heure de vie de bague)
   const [isSimulating, setIsSimulating] = useState<boolean>(false);

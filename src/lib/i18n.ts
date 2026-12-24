@@ -13,7 +13,7 @@ export const translations = {
     // Header
     'header.covyta_on': 'Aurelius ACTIF',
     'header.covyta_off': 'Aurelius OFF',
-    'header.ring_title': 'Bague Aurel Ring One • Réglages & Diagnostics',
+    'header.ring_title': 'Bague Aurel Ring One • Réglages & Capteurs',
     'header.battery_tooltip': 'Batterie bague : ',
 
     // Week & Dates
@@ -88,7 +88,7 @@ export const translations = {
     'immunity.temp_normal': 'Température cutanée dans la plage normale',
     'immunity.hrv_stable': 'Variabilité cardiaque (VFC) stable et équilibrée',
     'immunity.immune_optimal': 'Système immunitaire au repos optimal',
-    'immunity.diag_badge': 'DIAGNOSTIC & PROTOCOLE AUREL',
+    'immunity.diag_badge': 'ANALYSE & PROTOCOLE AUREL',
     'immunity.diag_title': 'Suspicion de réponse inflammatoire précoce',
     'immunity.diag_factors': 'Avec le croisement de deux facteurs :',
     'immunity.diag_factor_temp': "L'élévation thermique",
@@ -176,7 +176,7 @@ export const translations = {
     'sub.apple_pay': 'Activer',
     'sub.card_pay': 'Continuer',
     'sub.welcome_title': 'Bienvenue dans Aurelius !',
-    'sub.welcome_desc': 'Tous les diagnostics et protocoles biométriques sont actifs.',
+    'sub.welcome_desc': 'Toutes les analyses et protocoles biométriques sont actifs.',
   },
 
   en: {
@@ -191,7 +191,7 @@ export const translations = {
     // Header
     'header.covyta_on': 'Aurelius ACTIVE',
     'header.covyta_off': 'Aurelius OFF',
-    'header.ring_title': 'Aurel Ring One • Settings & Diagnostics',
+    'header.ring_title': 'Aurel Ring One • Settings & Sensors',
     'header.battery_tooltip': 'Ring battery: ',
 
     // Week & Dates
@@ -266,7 +266,7 @@ export const translations = {
     'immunity.temp_normal': 'Skin temperature within normal baseline',
     'immunity.hrv_stable': 'Heart rate variability (HRV) balanced and steady',
     'immunity.immune_optimal': 'Immune defense in optimal resting state',
-    'immunity.diag_badge': 'AUREL DIAGNOSTIC & PROTOCOL',
+    'immunity.diag_badge': 'AUREL ANALYSIS & PROTOCOL',
     'immunity.diag_title': 'Early inflammatory response suspected',
     'immunity.diag_factors': 'Based on two concurring biometric signals:',
     'immunity.diag_factor_temp': 'Temperature elevation',
@@ -354,7 +354,7 @@ export const translations = {
     'sub.apple_pay': 'Enable',
     'sub.card_pay': 'Continue',
     'sub.welcome_title': 'Welcome to Aurelius!',
-    'sub.welcome_desc': 'All biometric diagnostics and custom protocols are active.',
+    'sub.welcome_desc': 'All biometric analyses and custom protocols are active.',
   },
 } as const;
 

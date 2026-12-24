@@ -5,12 +5,9 @@ import { useModalAnimation } from '../hooks/useModalAnimation';
 import { finishes, calculateEstimatedBatteryDays, formatRemainingBatteryTime } from '../data/health';
 import { RingFinish } from '../types';
 import { qringBle, BleLogEntry, RingMeasureEvent, RingHardwareConfigStatus } from '../lib/qringBleService';
-import { checkWarrantyForEmail, getAccountEmail, setAccountEmail } from '../lib/warrantyService';
-import {
-  getBatteryTrackerStats,
-  resetBatteryTracker,
-  formatBatteryElapsed,
-} from '../lib/batteryTracker';
+import { checkWarrantyForEmail, getAccountEmail, setAccountEmail, getCachedMembership, AccountMembershipStatus } from '../lib/warrantyService';
+import { lookupMembershipSilent } from '../lib/shopifyAuthService';
+import { isAnonymousStudyEnabled, setAnonymousStudyEnabled } from '../lib/anonymousStudyService';
 import {
   X,
   Battery,
@@ -74,6 +71,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [accountEmail, setAccountEmailState] = useState<string | null>(() => getAccountEmail());
+  const [membership, setMembership] = useState<AccountMembershipStatus | null>(() => getCachedMembership());
+  const [anonStudyOptIn, setAnonStudyOptIn] = useState<boolean>(() => isAnonymousStudyEnabled());
   const [warrantyEmailInput, setWarrantyEmailInput] = useState<string>(() => getAccountEmail() || '');
   const [showWarrantyCheck, setShowWarrantyCheck] = useState(false);
   const [isCheckingWarranty, setIsCheckingWarranty] = useState(false);
@@ -116,12 +115,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       clearInterval(t);
     };
   }, [showBleLogs]);
-
-  const [batteryTrackerTick, setBatteryTrackerTick] = useState<number>(0);
-  useEffect(() => {
-    const iv = setInterval(() => setBatteryTrackerTick((n) => n + 1), 30000);
-    return () => clearInterval(iv);
-  }, []);
 
   const isConnected = Boolean(ring.isConnected);
   const isAurelCareActive = ring.aurelCareActive === true;
@@ -883,165 +876,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                 })()}
               </div>
 
-              {/* 2b. [TEMPORAIRE] Suivi Autonomie Batterie Réelle */}
-              {(() => {
-                void batteryTrackerTick;
-                const stats = getBatteryTrackerStats(isConnected ? ring.batteryRing : undefined);
-                const startDateStr = stats
-                  ? new Date(stats.startedAt).toLocaleString('fr-FR', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : '--';
-                return (
-                  <div
-                    style={{
-                      padding: '15px 16px',
-                      borderRadius: '20px',
-                      background: 'rgba(255, 255, 255, 0.03)',
-                      border: '1px solid rgba(48, 209, 88, 0.22)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '11px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Battery size={14} color="#30D158" />
-                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#FAF7F2' }}>
-                          {isEn ? 'Battery Lab (Temp)' : 'Suivi Batterie (Test)'}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic();
-                          resetBatteryTracker(isConnected && ring.batteryRing > 0 ? ring.batteryRing : 100);
-                          setBatteryTrackerTick((n) => n + 1);
-                        }}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '999px',
-                          background: 'rgba(255, 255, 255, 0.07)',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
-                          color: '#FAF7F2',
-                          fontSize: '10.5px',
-                          fontWeight: 600,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <RotateCcw size={11} />
-                        <span>Reset</span>
-                      </button>
-                    </div>
-
-                    {!stats ? (
-                      <div style={{ fontSize: '11.5px', color: 'rgba(250, 247, 242, 0.55)', lineHeight: 1.45 }}>
-                        Connecte ta bague ou clique sur <strong>Reset</strong> pour lancer le chrono d’autonomie réelle.
-                      </div>
-                    ) : (
-                      <>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                          <div
-                            style={{
-                              padding: '9px 10px',
-                              borderRadius: '12px',
-                              background: 'rgba(255, 255, 255, 0.03)',
-                              border: '1px solid rgba(255, 255, 255, 0.06)',
-                            }}
-                          >
-                            <div style={{ fontSize: '9.5px', color: 'rgba(250, 247, 242, 0.5)' }}>Écoulé</div>
-                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                              {formatBatteryElapsed(stats.elapsedMs)}
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              padding: '9px 10px',
-                              borderRadius: '12px',
-                              background: 'rgba(255, 255, 255, 0.03)',
-                              border: '1px solid rgba(255, 255, 255, 0.06)',
-                            }}
-                          >
-                            <div style={{ fontSize: '9.5px', color: 'rgba(250, 247, 242, 0.5)' }}>Perte</div>
-                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#FAF7F2', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                              -{stats.dropPct}%{stats.pctPerHour !== null ? ` · ${stats.pctPerHour}/h` : ''}
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              padding: '9px 10px',
-                              borderRadius: '12px',
-                              background: 'rgba(48, 209, 88, 0.08)',
-                              border: '1px solid rgba(48, 209, 88, 0.22)',
-                            }}
-                          >
-                            <div style={{ fontSize: '9.5px', color: 'rgba(250, 247, 242, 0.6)' }}>Est. réelle</div>
-                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#30D158', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                              {stats.estTotalDays !== null ? `~${stats.estTotalDays} j` : '--'}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.5)', fontFamily: 'var(--font-mono)' }}>
-                          Départ : {startDateStr} ({stats.startPct}%) → Maintenant : {stats.currentPct}%
-                        </div>
-
-                        {stats.samples.length > 0 && (
-                          <div
-                            style={{
-                              maxHeight: '112px',
-                              overflowY: 'auto',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '4px',
-                              padding: '8px 10px',
-                              borderRadius: '12px',
-                              background: 'rgba(0, 0, 0, 0.35)',
-                              border: '1px solid rgba(255, 255, 255, 0.06)',
-                            }}
-                          >
-                            {stats.samples.slice(0, 25).map((s, idx) => (
-                              <div
-                                key={`${s.ts}-${idx}`}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  fontSize: '10.5px',
-                                  fontFamily: 'var(--font-mono)',
-                                  color: idx === 0 ? '#FAF7F2' : 'rgba(250, 247, 242, 0.6)',
-                                }}
-                              >
-                                <span>
-                                  {new Date(s.ts).toLocaleString('fr-FR', {
-                                    day: '2-digit',
-                                    month: '2-digit',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
-                                <span style={{ fontWeight: 700, color: s.charging ? '#30D158' : undefined }}>
-                                  {s.pct}%{s.charging ? ' ⚡' : ''}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* 3. Diagnostics & Calibrage de Port */}
+              {/* 3. Calibrage de Port */}
               <div
                 style={{
                   padding: '16px',
@@ -1143,7 +978,75 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                 </button>
               </div>
 
-              {/* 4. Garantie AUREL CARE (vérifiée selon l'e-mail du compte) */}
+              {/* 4. Badge Édition Fondateur + Confirmation Taille + Aurel Care (Service Maintenance & Garantie Matérielle) */}
+              {(membership?.founderNumber !== null && membership?.founderNumber !== undefined) || membership?.sizingPending || membership?.ringSize ? (
+                <div
+                  style={{
+                    padding: '13px 15px',
+                    borderRadius: '18px',
+                    background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 100%)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Sparkles size={14} color="#FAF7F2" />
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#FAF7F2' }}>
+                        {membership?.founderNumber !== null && membership?.founderNumber !== undefined
+                          ? (isEn
+                              ? `Founder Edition · #${String(membership.founderNumber).padStart(3, '0')} / 200`
+                              : `Édition Fondateur · N° ${String(membership.founderNumber).padStart(3, '0')} / 200`)
+                          : (isEn ? 'My Aurel Ring One' : 'Ma bague Aurel Ring One')}
+                      </span>
+                    </div>
+                    {membership?.ringSize && (
+                      <span
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          color: '#30D158',
+                          background: 'rgba(48, 209, 88, 0.14)',
+                          border: '1px solid rgba(48, 209, 88, 0.28)',
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {isEn ? `Size ${membership.ringSize}` : `Taille ${membership.ringSize}`}
+                      </span>
+                    )}
+                  </div>
+
+                  {membership?.sizingPending && (
+                    <a
+                      href={membership.confirmSizeUrl || 'https://aurelring.com/pages/sizing'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        padding: '9px 12px',
+                        borderRadius: '11px',
+                        background: '#FAF7F2',
+                        color: '#0A0A0C',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <span>{isEn ? 'Confirm my ring size' : 'Confirmer ma taille de bague'}</span>
+                      <ChevronRight size={14} />
+                    </a>
+                  )}
+                </div>
+              ) : null}
+
+              {/* 4b. Service Maintenance & Garantie Matérielle AUREL CARE (vérifié selon l'e-mail du compte) */}
               <div
                 style={{
                   padding: '12px 14px',
@@ -1187,7 +1090,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                       <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#FAF7F2' }}>
-                        {isEn ? 'AUREL CARE Warranty' : 'Garantie AUREL CARE'}
+                        {isEn ? 'AUREL CARE · Maintenance & Hardware' : 'AUREL CARE · Maintenance & Matériel'}
                       </span>
                       <span
                         style={{
@@ -1200,10 +1103,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       >
                         {isAurelCareActive
                           ? (isEn
-                              ? `Active · ${accountEmail}${ring.aurelCareExpires ? ` (until ${ring.aurelCareExpires})` : ''}`
-                              : `Active · ${accountEmail}${ring.aurelCareExpires ? ` (jusqu'en ${ring.aurelCareExpires})` : ''}`)
+                              ? `Battery & hardware breakage service · ${accountEmail}`
+                              : `Service batterie & casse matérielle · ${accountEmail}`)
                           : accountEmail
-                          ? (isEn ? `No coverage linked to ${accountEmail}` : `Aucune couverture pour ${accountEmail}`)
+                          ? (isEn ? `Standard 2-year hardware warranty · ${accountEmail}` : `Garantie matérielle légale 2 ans · ${accountEmail}`)
                           : (isEn ? 'No email linked · Tap to check' : 'Aucun e-mail lié · Toucher pour vérifier')}
                       </span>
                     </div>
@@ -1259,11 +1162,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                         setIsCheckingWarranty(true);
                         setAccountEmail(trimmed || null);
                         setAccountEmailState(trimmed || null);
-                        const w = await checkWarrantyForEmail(trimmed || null);
-                        updateRing({
-                          aurelCareActive: w.active,
-                          aurelCareExpires: w.expiresAt || '',
-                        });
+                        const silent = trimmed ? await lookupMembershipSilent(trimmed, ring.macAddress) : null;
+                        if (silent?.ok && silent.membership) {
+                          setMembership(silent.membership);
+                          updateRing({
+                            aurelCareActive: silent.membership.aurelCareActive,
+                            aurelCareExpires: silent.membership.aurelCareExpiresAt || '',
+                            ...(silent.membership.ringSize ? { ringSize: silent.membership.ringSize } : {}),
+                          });
+                        } else {
+                          const w = await checkWarrantyForEmail(trimmed || null);
+                          updateRing({
+                            aurelCareActive: w.active,
+                            aurelCareExpires: w.expiresAt || '',
+                          });
+                        }
                         setIsCheckingWarranty(false);
                       }}
                       style={{
@@ -2144,6 +2057,144 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Opt-in Études Anonymes (RGPD / Apple 5.1.3 — OFF par défaut) */}
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: '20px',
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#FAF7F2' }}>
+                    {isEn ? 'Anonymous Wellness Studies' : 'Études anonymes Aurel'}
+                  </span>
+                  <span style={{ fontSize: '10.5px', color: 'rgba(250, 247, 242, 0.52)', lineHeight: 1.4 }}>
+                    {isEn
+                      ? 'Optional. Shares anonymous weekly sleep & recovery averages (random ID, never linked to your account).'
+                      : 'Facultatif. Partage des moyennes hebdo anonymes (ID aléatoire, jamais lié à ton compte ni ton identité).'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={anonStudyOptIn}
+                  onClick={() => {
+                    triggerHaptic();
+                    const next = !anonStudyOptIn;
+                    setAnonStudyOptIn(next);
+                    setAnonymousStudyEnabled(next);
+                  }}
+                  style={{
+                    width: '44px',
+                    height: '26px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    padding: '3px',
+                    background: anonStudyOptIn ? '#30D158' : 'rgba(255, 255, 255, 0.16)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: anonStudyOptIn ? 'flex-end' : 'flex-start',
+                    flexShrink: 0,
+                    transition: 'background 0.18s ease',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      background: '#FFFFFF',
+                      boxShadow: '0 2px 5px rgba(0, 0, 0, 0.35)',
+                    }}
+                  />
+                </button>
+              </div>
+
+              {/* Compte, Confidentialité, CGU & Support (Apple App Store Review) */}
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: '20px',
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                }}
+              >
+                <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'rgba(250, 247, 242, 0.6)', marginBottom: '4px' }}>
+                  {isEn ? 'Account, Privacy & Support' : 'Compte, Confidentialité & Support'}
+                </span>
+                {[
+                  {
+                    label: isEn ? 'Manage Account & Subscriptions' : 'Gérer mon compte & abonnements',
+                    href: 'https://account.aurelring.com',
+                  },
+                  {
+                    label: isEn ? 'Privacy Policy' : 'Politique de confidentialité',
+                    href: 'https://aurelring.com/pages/privacy',
+                  },
+                  {
+                    label: isEn ? 'Terms of Use & Sale (CGU / CGV)' : 'Conditions générales (CGU / CGV)',
+                    href: 'https://aurelring.com/pages/terms',
+                  },
+                  {
+                    label: isEn ? 'Contact Support (support@aurelring.com)' : 'Support client (support@aurelring.com)',
+                    href: 'mailto:support@aurelring.com',
+                  },
+                ].map((link) => (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '9px 10px',
+                      borderRadius: '11px',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid rgba(255, 255, 255, 0.05)',
+                      color: '#FAF7F2',
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <span>{link.label}</span>
+                    <ChevronRight size={14} color="rgba(250, 247, 242, 0.45)" />
+                  </a>
+                ))}
+              </div>
+
+              {/* Avertissement Bien-être (ANSM / Apple Guideline 1.4.1) */}
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '16px',
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: '1px solid rgba(255, 255, 255, 0.06)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '9px',
+                }}
+              >
+                <Info size={14} color="rgba(250, 247, 242, 0.5)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <p style={{ margin: 0, fontSize: '10.5px', lineHeight: 1.45, color: 'rgba(250, 247, 242, 0.52)' }}>
+                  {isEn
+                    ? 'Aurel Ring One and Aurelius are intended for general wellness, sleep, and fitness tracking only. They are not medical devices and are not intended to diagnose, treat, cure, or prevent any disease. Consult a healthcare professional for any medical concern.'
+                    : 'Aurel Ring One et Aurelius sont conçus exclusivement pour le bien-être général, le suivi du sommeil et l’activité sportive. Ce ne sont pas des dispositifs médicaux et ils ne sont pas destinés à diagnostiquer, traiter, guérir ou prévenir une maladie. Consulte un professionnel de santé pour toute question médicale.'}
+                </p>
               </div>
 
               {/* Maintenance & Reset */}

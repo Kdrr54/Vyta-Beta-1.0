@@ -167,8 +167,8 @@ export function detectRingFinish(mac?: string, serial?: string, name?: string): 
     if (cleanMac.length >= 2) {
       const lastByte = parseInt(cleanMac.slice(-2), 16);
       if (!isNaN(lastByte)) {
-        const finishList: RingFinish[] = ['gunmetal', 'silver', 'champagne', 'rose'];
-        return finishList[lastByte % 4];
+        const finishList: RingFinish[] = ['gunmetal', 'silver', 'champagne'];
+        return finishList[lastByte % 3];
       }
     }
   }
@@ -180,8 +180,8 @@ export function detectRingFinish(mac?: string, serial?: string, name?: string): 
       hash = (hash << 5) - hash + serial.charCodeAt(i);
       hash |= 0;
     }
-    const finishList: RingFinish[] = ['gunmetal', 'silver', 'champagne', 'rose'];
-    return finishList[Math.abs(hash) % 4];
+    const finishList: RingFinish[] = ['gunmetal', 'silver', 'champagne'];
+    return finishList[Math.abs(hash) % 3];
   }
 
   return 'gunmetal';
@@ -190,31 +190,24 @@ export function detectRingFinish(mac?: string, serial?: string, name?: string): 
 export const finishes: FinishOption[] = [
   {
     id: 'champagne',
-    label: 'Champagne Gold',
+    label: 'Or Impérial',
     swatch: 'linear-gradient(135deg, #F3DDB1, #C9A66B)',
     tint: '#E8C98F',
     imgFilter: 'brightness(1.85) contrast(0.95)',
   },
   {
     id: 'gunmetal',
-    label: 'Gunmetal',
+    label: 'Noir Obsidienne',
     swatch: 'linear-gradient(135deg, #6B7078, #2A2D33)',
     tint: null,
     imgFilter: 'brightness(1.05)',
   },
   {
     id: 'silver',
-    label: 'Silver',
+    label: 'Argent Brossé',
     swatch: 'linear-gradient(135deg, #F2F3F5, #A9ADB5)',
     tint: '#D6D9DE',
     imgFilter: 'grayscale(1) brightness(2.2) contrast(0.9)',
-  },
-  {
-    id: 'rose',
-    label: 'Rose Gold',
-    swatch: 'linear-gradient(135deg, #F4C9BA, #C98C79)',
-    tint: '#E9B5A2',
-    imgFilter: 'brightness(1.85) contrast(0.95)',
   },
 ];
 

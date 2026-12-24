@@ -674,7 +674,7 @@ export const SleepScreen: React.FC = () => {
                 lineHeight: 1.45,
               }}
             >
-              <strong style={{ color: '#C084FC' }}>{isEn ? 'Clinical Standards:' : 'Architecture clinique de référence :'}</strong>{' '}
+              <strong style={{ color: '#C084FC' }}>{isEn ? 'Biometric Reference Standards:' : 'Standards biométriques de référence :'}</strong>{' '}
               {isEn
                 ? 'Deep (20-25%) for muscle and tissue repair, REM (20-25%) for neural plasticity, Light (45-55%) for nervous rest, Awake (<10%) for micro-transitions.'
                 : 'Profond (20-25%) régénération musculaire, Paradoxal (20-25%) plasticité cérébrale, Léger (45-55%) détente nerveuse, Éveil (<10%) micro-transitions normales.'}

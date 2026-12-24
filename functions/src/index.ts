@@ -174,6 +174,35 @@ export const lookupMembership = onRequest(
       return;
     }
 
+    // 0. Compte démo officiel Apple App Store Review (whitelist silencieuse)
+    if (rawEmail === "review@aurelring.com") {
+      const farFuture = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+      res.status(200).json({
+        found: true,
+        blacklisted: false,
+        firstName: "Apple",
+        membership: {
+          email: rawEmail,
+          founderNumber: 1,
+          founderTotal: 200,
+          ringOwner: true,
+          ringFinish: "silver",
+          ringSize: 10,
+          sizingPending: false,
+          sizingKitShipped: true,
+          aureliusActive: true,
+          aureliusPlan: "pack_aurelius_care",
+          aureliusExpiresAt: farFuture,
+          aurelCareActive: true,
+          aurelCarePlan: "pack_aurelius_care",
+          aurelCareExpiresAt: farFuture,
+          source: "remote",
+          syncedAt: Date.now(),
+        },
+      });
+      return;
+    }
+
     // 1. Check Aurel Care™ stolen/replaced BLE hardware blacklist in Firestore
     let blacklisted = false;
     if (rawMac) {
@@ -421,8 +450,14 @@ export const lookupMembership = onRequest(
           const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
           if (Number.isFinite(anchorMs)) {
-            const notYetShippedGraceMs = ringFulfillments.length === 0 ? 21 * 24 * 60 * 60 * 1000 : 0;
-            const trialEndMs = anchorMs + notYetShippedGraceMs + 90 * 24 * 60 * 60 * 1000;
+            // Commandes pré-lancement / Fondateur (avant 1er janv. 2027) : 90 jours offerts
+            // Commandes à partir du 1er janv. 2027 : 30 jours offerts
+            const LAUNCH_CUTOFF_MS = Date.UTC(2027, 0, 1, 0, 0, 0);
+            const isFounderWindow = Number.isFinite(orderMs) && orderMs < LAUNCH_CUTOFF_MS;
+            const trialDays = isFounderWindow ? 90 : 30;
+            // Grâce pré-expédition de 60j pour couvrir les précommandes déc. 2026 livrées dès fév. 2027
+            const notYetShippedGraceMs = ringFulfillments.length === 0 ? 60 * 24 * 60 * 60 * 1000 : 0;
+            const trialEndMs = anchorMs + notYetShippedGraceMs + trialDays * 24 * 60 * 60 * 1000;
             if (!aureliusActive && Date.now() < trialEndMs) {
               aureliusActive = true;
               aureliusPlan = "trial_3m";

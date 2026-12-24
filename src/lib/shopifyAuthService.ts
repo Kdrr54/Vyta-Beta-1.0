@@ -562,8 +562,11 @@ export async function fetchShopifyCustomerMembership(
       const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
       if (Number.isFinite(anchorMs)) {
-        const notYetShippedGraceMs = ringFulfillments.length === 0 ? 21 * 24 * 60 * 60 * 1000 : 0;
-        const trialEndMs = anchorMs + notYetShippedGraceMs + 90 * 24 * 60 * 60 * 1000;
+        const LAUNCH_CUTOFF_MS = Date.UTC(2027, 0, 1, 0, 0, 0);
+        const isFounderWindow = Number.isFinite(orderMs) && orderMs < LAUNCH_CUTOFF_MS;
+        const trialDays = isFounderWindow ? 90 : 30;
+        const notYetShippedGraceMs = ringFulfillments.length === 0 ? 60 * 24 * 60 * 60 * 1000 : 0;
+        const trialEndMs = anchorMs + notYetShippedGraceMs + trialDays * 24 * 60 * 60 * 1000;
         if (!aureliusActive && Date.now() < trialEndMs) {
           aureliusActive = true;
           aureliusPlan = 'trial_3m';
@@ -624,6 +627,39 @@ export async function lookupMembershipSilent(
     return { ok: false, found: false, email, error: 'Adresse e-mail invalide.' };
   }
 
+  // Compte démo officiel Apple App Store Review (accès complet garanti même hors-ligne)
+  if (email === 'review@aurelring.com') {
+    const farFuture = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const demoMembership: AccountMembershipStatus = {
+      email,
+      founderNumber: 1,
+      founderTotal: 200,
+      ringOwner: true,
+      ringFinish: 'silver',
+      ringSize: 10,
+      sizingPending: false,
+      sizingKitShipped: true,
+      aureliusActive: true,
+      aureliusPlan: 'pack_aurelius_care',
+      aureliusExpiresAt: farFuture,
+      aurelCareActive: true,
+      aurelCarePlan: 'pack_aurelius_care',
+      aurelCareExpiresAt: farFuture,
+      source: 'remote',
+      syncedAt: Date.now(),
+    };
+    setAccountEmail(email);
+    saveCachedMembership(demoMembership);
+    return {
+      ok: true,
+      found: true,
+      blacklisted: false,
+      email,
+      firstName: 'Apple',
+      membership: demoMembership,
+    };
+  }
+
   try {
     const res = await nativeHttpPost(
       AUREL_FIREBASE_LOOKUP_URL,
@@ -669,7 +705,7 @@ export async function lookupMembershipSilent(
  */
 export async function syncShopifyMembershipIfNeeded(
   force = false
-): Promise<{ email: string | null; firstName?: string; membership: AccountMembershipStatus } | null> {
+): Promise<{ email: string | null; firstName?: string; membership: AccountMembershipStatus; blacklisted?: boolean } | null> {
   const savedEmail = getAccountEmail();
 
   if (!force) {
@@ -689,7 +725,7 @@ export async function syncShopifyMembershipIfNeeded(
   if (savedEmail) {
     let ringMac: string | undefined;
     try {
-      const rawRing = localStorage.getItem('vyta_ring_v1');
+      const rawRing = localStorage.getItem('vyta_ring_device') || localStorage.getItem('vyta_ring_v1');
       if (rawRing) {
         const parsed = JSON.parse(rawRing);
         if (typeof parsed?.macAddress === 'string' && parsed.macAddress) {
@@ -704,6 +740,7 @@ export async function syncShopifyMembershipIfNeeded(
         email: silent.email,
         firstName: silent.firstName,
         membership: silent.membership,
+        blacklisted: silent.blacklisted,
       };
     }
   }
@@ -789,6 +826,25 @@ export async function loginWithShopifyOtp(emailHint?: string): Promise<ShopifyLo
       ok: false,
       error: err?.message || 'Impossible de contacter Shopify.',
     };
+  }
+}
+
+/**
+ * Vérifie si une bague (MAC BLE) est désactivée dans le registre matériel Aurel Care (remplacement / casse).
+ */
+export async function checkRingHardwareBlacklist(ringMac?: string | null): Promise<boolean> {
+  const cleanMac = (ringMac || '').trim().toUpperCase();
+  if (!cleanMac || cleanMac.length < 8) return false;
+  try {
+    const email = getAccountEmail() || 'check@aurelring.com';
+    const res = await nativeHttpPost(
+      AUREL_FIREBASE_LOOKUP_URL,
+      { 'Content-Type': 'application/json' },
+      { email, ringMac: cleanMac }
+    );
+    return Boolean(res.status >= 200 && res.status < 300 && res.data?.blacklisted === true);
+  } catch {
+    return false;
   }
 }
 

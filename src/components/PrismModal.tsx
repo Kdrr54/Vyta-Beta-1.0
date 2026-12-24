@@ -214,7 +214,7 @@ export const PrismModal: React.FC<PrismModalProps> = ({ onClose }) => {
         : [
             { state: 'reading', label: 'Lecture de ton historique…' },
             { state: 'searching', label: 'Vérification de tes biométries…' },
-            { state: 'solving', label: 'Analyse clinique en cours…' },
+            { state: 'solving', label: 'Analyse biométrique en cours…' },
             { state: 'writing', label: 'Rédaction de la réponse…' },
           ];
     }

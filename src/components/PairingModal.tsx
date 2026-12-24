@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { finishes } from '../data/health';
 import { qringBle, DiscoveredBleDevice, formatRingDisplayName } from '../lib/qringBleService';
+import { checkRingHardwareBlacklist } from '../lib/shopifyAuthService';
 import { useEffect } from 'react';
 import {
   Bluetooth,
@@ -71,6 +72,13 @@ export const PairingModal: React.FC<PairingModalProps> = ({ onClose, onBack }) =
       await qringBle.stopScan();
       const res = await qringBle.connectDirectly(dev.deviceId, dev.name);
       if (res.success) {
+        const isBlocked = await checkRingHardwareBlacklist(dev.deviceId);
+        if (isBlocked) {
+          await qringBle.disconnect().catch(() => {});
+          setStatus('idle');
+          setStatusMessage('Cette bague a été désactivée suite à un remplacement matériel Aurel Care. Contacte support@aurelring.com.');
+          return;
+        }
         setStatus('found');
         setStatusMessage(`Bague ${formatRingDisplayName(res.deviceName || dev.name, true)} connectée`);
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -114,6 +122,13 @@ export const PairingModal: React.FC<PairingModalProps> = ({ onClose, onBack }) =
     try {
       const res = await qringBle.requestAndConnect();
       if (res.success) {
+        const isBlocked = await checkRingHardwareBlacklist(qringBle.getConnectedDeviceId());
+        if (isBlocked) {
+          await qringBle.disconnect().catch(() => {});
+          setStatus('idle');
+          setStatusMessage('Cette bague a été désactivée suite à un remplacement matériel Aurel Care. Contacte support@aurelring.com.');
+          return;
+        }
         setStatus('found');
         setStatusMessage(`Bague ${formatRingDisplayName(res.deviceName, true)} connectée`);
 
