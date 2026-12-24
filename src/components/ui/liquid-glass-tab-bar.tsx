@@ -61,7 +61,7 @@ const DEFAULT_ITEMS: LiquidGlassTabItem[] = [
   { id: "profile", label: "Profile", icon: <ProfileIcon /> },
 ];
 
-const STYLE_ID = "aurel-liquid-glass-tab-bar-pedro-css";
+const STYLE_ID = "aurel-liquid-glass-tab-bar-pedro-dark-css";
 
 const SCOPED_CSS = `
 .lgtb-wrap {
@@ -91,7 +91,7 @@ const SCOPED_CSS = `
   cursor: grabbing;
 }
 .lgtb-bar:focus-visible {
-  box-shadow: 0 0 0 2px #007AFF;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
 }
 .lgtb-glass-base {
   pointer-events: none;
@@ -99,23 +99,23 @@ const SCOPED_CSS = `
   inset: 0;
   overflow: hidden;
   border-radius: 9999px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.66) 0%, rgba(255,255,255,0.50) 55%, rgba(255,255,255,0.58) 100%);
+  background: linear-gradient(180deg, rgba(24,24,28,0.82) 0%, rgba(10,10,12,0.74) 55%, rgba(18,18,22,0.80) 100%);
   backdrop-filter: blur(24px) saturate(1.85);
   -webkit-backdrop-filter: blur(24px) saturate(1.85);
   box-shadow:
-    0 14px 36px -10px rgba(0, 0, 0, 0.28),
-    0 2px 8px rgba(0, 0, 0, 0.10),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.94),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.65),
-    0 0 0 1px rgba(0, 0, 0, 0.06);
+    0 16px 38px -8px rgba(0, 0, 0, 0.72),
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1.2px rgba(255, 255, 255, 0.22),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.10);
 }
 .lgtb-glass-base-rim {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  opacity: 0.5;
-  padding: 1.5px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.85) 100%);
+  opacity: 0.45;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.06) 50%, rgba(255,255,255,0.24) 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -144,10 +144,10 @@ const SCOPED_CSS = `
   gap: 3px;
 }
 .lgtb-tab-base {
-  color: #09090b;
+  color: rgba(255, 255, 255, 0.52);
 }
 .lgtb-tab-active {
-  color: #007AFF;
+  color: #FFFFFF;
 }
 .lgtb-icon {
   display: flex;
@@ -176,8 +176,8 @@ const SCOPED_CSS = `
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background-color: rgba(0, 0, 0, 0.068);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  background-color: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24);
 }
 .lgtb-blue-layer {
   position: absolute;
@@ -194,22 +194,22 @@ const SCOPED_CSS = `
   inset: 0;
   border-radius: 9999px;
   opacity: 0;
-  backdrop-filter: saturate(1.75) contrast(1.05) brightness(1.04);
-  -webkit-backdrop-filter: saturate(1.75) contrast(1.05) brightness(1.04);
-  background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.02) 45%, rgba(255,255,255,0.12) 86%, rgba(255,255,255,0.24) 100%);
+  backdrop-filter: saturate(1.75) contrast(1.08) brightness(1.12);
+  -webkit-backdrop-filter: saturate(1.75) contrast(1.08) brightness(1.12);
+  background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.11) 86%, rgba(255,255,255,0.22) 100%);
   box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.16),
-    0 0 0 0.75px rgba(0, 0, 0, 0.08),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.82),
-    inset 0 0 10px rgba(255, 255, 255, 0.14);
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    0 0 0 0.75px rgba(255, 255, 255, 0.16),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.42),
+    inset 0 0 10px rgba(255, 255, 255, 0.12);
 }
 .lgtb-specular-ring {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
   padding: 1.5px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.34) 48%, rgba(255,255,255,0.92) 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.22) 48%, rgba(255,255,255,0.62) 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -218,7 +218,7 @@ const SCOPED_CSS = `
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  opacity: 0.6;
+  opacity: 0.55;
   padding: 2px;
   background: linear-gradient(90deg, rgba(56,189,248,0.55) 0%, transparent 18%, transparent 82%, rgba(251,146,60,0.45) 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -230,6 +230,8 @@ const SCOPED_CSS = `
 function ensureStyles() {
   if (typeof document === "undefined") return;
   if (document.getElementById(STYLE_ID)) return;
+  const old = document.getElementById("aurel-liquid-glass-tab-bar-pedro-css");
+  if (old) old.remove();
   const el = document.createElement("style");
   el.id = STYLE_ID;
   el.textContent = SCOPED_CSS;
