@@ -5,6 +5,7 @@ import { WeekSelector } from './WeekSelector';
 import { BodyEnergyGauge } from './BodyEnergyGauge';
 import { ImmunityRadar } from './ImmunityRadar';
 import { CardioAge } from './CardioAge';
+import { Gauge } from './ui/gauge-1';
 import { Brain, Flame, Sparkles, ArrowUpRight, Activity, Droplets, Thermometer, Moon, RefreshCw, Wind, Heart, Camera } from 'lucide-react';
 import { fmtNum, fmtDuration } from '../lib/format';
 import { qringBle } from '../lib/qringBleService';
@@ -441,7 +442,7 @@ export const HealthScreen: React.FC = () => {
         style={{
           position: 'relative',
           width: '100%',
-          minHeight: '132px',
+          minHeight: '148px',
           padding: '16px 18px',
           borderRadius: '26px',
           overflow: 'hidden',
@@ -489,28 +490,23 @@ export const HealthScreen: React.FC = () => {
           )}
         </div>
 
-        {/* Bottom-Left: Score + Statut */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', zIndex: 3, marginTop: '8px' }}>
-          <span
-            style={{
-              fontSize: '42px',
-              fontWeight: 300,
-              color: '#FAF7F2',
-              lineHeight: 1,
-              letterSpacing: '-1.2px',
-            }}
-          >
-            {dayData.score > 0 ? dayData.score : '--'}
-          </span>
-          <span
-            style={{
-              fontSize: '13px',
-              fontWeight: 400,
-              color: 'rgba(250, 247, 242, 0.78)',
-            }}
-          >
-            {isFirstLaunch || dayData.score === 0 ? (language === "fr" ? "En attente de données" : "Waiting for data") : (language === "fr" ? "Équilibré" : "Equilibrate")}
-          </span>
+        {/* Bottom-Left: Animated Gauge replacing raw number */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', zIndex: 3, marginTop: '6px' }}>
+          <Gauge
+            value={dayData.score > 0 ? dayData.score : 0}
+            size={88}
+            strokeWidth={9}
+            gradient={true}
+            tickMarks={true}
+            primary={isMono ? '#FAF7F2' : '#D9F970'}
+            secondary="rgba(255, 255, 255, 0.14)"
+            label={
+              isFirstLaunch || dayData.score === 0
+                ? (language === 'fr' ? 'Attente' : 'Waiting')
+                : (language === 'fr' ? 'Équilibré' : 'Balanced')
+            }
+            transition={{ length: 1200, delay: 150 }}
+          />
         </div>
 
         {/* Right Side: Clean 3D Isometric Smart Ring (High-Res Transparent, No Text) */}
