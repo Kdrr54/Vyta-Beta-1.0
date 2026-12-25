@@ -450,12 +450,14 @@ export const lookupMembership = onRequest(
           const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
           if (Number.isFinite(anchorMs)) {
-            // Commandes pré-lancement / Fondateur (avant 1er janv. 2027) : 90 jours offerts
-            // Commandes à partir du 1er janv. 2027 : 30 jours offerts
-            const LAUNCH_CUTOFF_MS = Date.UTC(2027, 0, 1, 0, 0, 0);
-            const isFounderWindow = Number.isFinite(orderMs) && orderMs < LAUNCH_CUTOFF_MS;
-            const trialDays = isFounderWindow ? 90 : 30;
-            // Grâce pré-expédition de 60j pour couvrir les précommandes déc. 2026 livrées dès fév. 2027
+            // Tous les 200 Fondateurs (tag fondateur-XXX / metafield ou fenêtre FE jusqu'au 31 janv. 2027) : 90 jours offerts
+            // Commandes hors Édition Fondateur (après épuisement des 200 FE) : 30 jours offerts
+            const isFounderOrder =
+              founderNumber !== null ||
+              ordTags.some((t) => /fondateur|founder/i.test(String(t))) ||
+              (Number.isFinite(orderMs) && orderMs < Date.UTC(2027, 1, 1, 0, 0, 0));
+            const trialDays = isFounderOrder ? 90 : 30;
+            // Grâce pré-expédition de 60j pour couvrir les précommandes livrées dès fév. 2027
             const notYetShippedGraceMs = ringFulfillments.length === 0 ? 60 * 24 * 60 * 60 * 1000 : 0;
             const trialEndMs = anchorMs + notYetShippedGraceMs + trialDays * 24 * 60 * 60 * 1000;
             if (!aureliusActive && Date.now() < trialEndMs) {
@@ -782,9 +784,11 @@ export const confirmRingSize = onRequest(
       const addressNote =
         typeof src.addressNote === "string" ? src.addressNote.trim().slice(0, 300) : "";
 
-      // Replace any previous `taille-*` tag cleanly
-      const cleanedTags = existingTags.filter((t) => !/^taille-\d+$/i.test(String(t).trim()));
-      cleanedTags.push(`taille-${sizeNum}`);
+      // Replace any previous `taille-*` tag cleanly and add universal `taille-confirmee` filter tag
+      const cleanedTags = existingTags.filter(
+        (t) => !/^taille-\d+$/i.test(String(t).trim()) && String(t).trim().toLowerCase() !== "taille-confirmee"
+      );
+      cleanedTags.push(`taille-${sizeNum}`, "taille-confirmee");
 
       // Update order note without wiping unrelated internal notes
       const existingNoteLines = String(order.note || "")

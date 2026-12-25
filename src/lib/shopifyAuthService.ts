@@ -562,9 +562,10 @@ export async function fetchShopifyCustomerMembership(
       const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
       if (Number.isFinite(anchorMs)) {
-        const LAUNCH_CUTOFF_MS = Date.UTC(2027, 0, 1, 0, 0, 0);
-        const isFounderWindow = Number.isFinite(orderMs) && orderMs < LAUNCH_CUTOFF_MS;
-        const trialDays = isFounderWindow ? 90 : 30;
+        const isFounderOrder =
+          founderNumber !== null ||
+          (Number.isFinite(orderMs) && orderMs < Date.UTC(2027, 1, 1, 0, 0, 0));
+        const trialDays = isFounderOrder ? 90 : 30;
         const notYetShippedGraceMs = ringFulfillments.length === 0 ? 60 * 24 * 60 * 60 * 1000 : 0;
         const trialEndMs = anchorMs + notYetShippedGraceMs + trialDays * 24 * 60 * 60 * 1000;
         if (!aureliusActive && Date.now() < trialEndMs) {
