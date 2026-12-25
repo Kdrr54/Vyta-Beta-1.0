@@ -623,6 +623,43 @@ const SIZING_METAFIELDS_SET_MUTATION = `
   }
 `;
 
+const SIZING_FULFILLMENT_ORDERS_QUERY = `
+  query AurelGetFulfillmentOrders($orderId: ID!) {
+    order(id: $orderId) {
+      fulfillmentOrders(first: 10) {
+        nodes {
+          id
+          status
+          lineItems(first: 10) {
+            nodes {
+              sku
+              lineItem {
+                sku
+                title
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+const SIZING_RELEASE_HOLD_MUTATION = `
+  mutation AurelReleaseFulfillmentOrderHold($id: ID!) {
+    fulfillmentOrderReleaseHold(id: $id) {
+      fulfillmentOrder {
+        id
+        status
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
 async function shopifyAdminGraphql(token: string, query: string, variables: Record<string, any>) {
   const res = await fetch(
     `https://${SHOPIFY_SHOP_DOMAIN}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
@@ -841,12 +878,45 @@ export const confirmRingSize = onRequest(
         // Order tag + note already persisted cleanly
       }
 
+      // Release any ON_HOLD FulfillmentOrder containing the ring (SKU AUREL-R1-*) so Easyship imports it automatically
+      let releasedHoldCount = 0;
+      try {
+        const foRes = await shopifyAdminGraphql(token, SIZING_FULFILLMENT_ORDERS_QUERY, {
+          orderId: order.id,
+        });
+        const fos: any[] = foRes?.data?.order?.fulfillmentOrders?.nodes || [];
+        for (const fo of fos) {
+          if (String(fo?.status || "").toUpperCase() !== "ON_HOLD") continue;
+          const foLines: any[] = fo?.lineItems?.nodes || [];
+          const hasRing = foLines.some((ln) =>
+            matchSkuOrTitle(
+              { sku: ln?.sku || ln?.lineItem?.sku, title: ln?.lineItem?.title },
+              "AUREL-R1-",
+              "aurel ring one"
+            )
+          );
+          if (!hasRing) continue;
+          const relRes = await shopifyAdminGraphql(token, SIZING_RELEASE_HOLD_MUTATION, {
+            id: fo.id,
+          });
+          const relErrors = relRes?.data?.fulfillmentOrderReleaseHold?.userErrors || [];
+          if (relErrors.length === 0) {
+            releasedHoldCount += 1;
+          } else {
+            console.warn("[Aurel confirmRingSize] fulfillmentOrderReleaseHold userErrors:", JSON.stringify(relErrors));
+          }
+        }
+      } catch (foErr: any) {
+        console.warn("[Aurel confirmRingSize] fulfillmentOrders release skipped:", foErr?.message || foErr);
+      }
+
       res.status(200).json({
         ok: true,
         size: sizeNum,
         orderName: order.name,
         firstName,
         finish,
+        releasedHoldCount,
       });
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || "internal_error" });
