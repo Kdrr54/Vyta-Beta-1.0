@@ -565,7 +565,7 @@ export async function fetchShopifyCustomerMembership(
         const isFounderOrder =
           founderNumber !== null ||
           (Number.isFinite(orderMs) && orderMs < Date.UTC(2027, 1, 1, 0, 0, 0));
-        const trialDays = isFounderOrder ? 90 : 30;
+        const trialDays = isFounderOrder ? 365 : 30;
         const notYetShippedGraceMs = ringFulfillments.length === 0 ? 60 * 24 * 60 * 60 * 1000 : 0;
         const trialEndMs = anchorMs + notYetShippedGraceMs + trialDays * 24 * 60 * 60 * 1000;
         if (!aureliusActive && Date.now() < trialEndMs) {

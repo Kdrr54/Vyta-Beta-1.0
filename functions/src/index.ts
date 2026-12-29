@@ -450,13 +450,13 @@ export const lookupMembership = onRequest(
           const anchorMs = deliveryAnchorIso ? new Date(deliveryAnchorIso).getTime() : orderMs;
 
           if (Number.isFinite(anchorMs)) {
-            // Tous les 200 Fondateurs (tag fondateur-XXX / metafield ou fenêtre FE jusqu'au 31 janv. 2027) : 90 jours offerts
-            // Commandes hors Édition Fondateur (après épuisement des 200 FE) : 30 jours offerts
+            // Tous les 200 Fondateurs (tag fondateur-XXX / metafield ou fenêtre FE jusqu'au 31 janv. 2027) : 1 AN complet (365 jours) d'Aurelius inclus
+            // Commandes hors Édition Fondateur (après épuisement des 200 FE) : 30 jours inclus
             const isFounderOrder =
               founderNumber !== null ||
               ordTags.some((t) => /fondateur|founder/i.test(String(t))) ||
               (Number.isFinite(orderMs) && orderMs < Date.UTC(2027, 1, 1, 0, 0, 0));
-            const trialDays = isFounderOrder ? 90 : 30;
+            const trialDays = isFounderOrder ? 365 : 30;
             // Grâce pré-expédition de 60j pour couvrir les précommandes livrées dès fév. 2027
             const notYetShippedGraceMs = ringFulfillments.length === 0 ? 60 * 24 * 60 * 60 * 1000 : 0;
             const trialEndMs = anchorMs + notYetShippedGraceMs + trialDays * 24 * 60 * 60 * 1000;
