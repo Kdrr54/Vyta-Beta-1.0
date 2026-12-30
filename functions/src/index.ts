@@ -546,9 +546,16 @@ export const submitAnonymousStudy = onRequest(
 
 const FINISH_LABELS_FR: Record<"silver" | "champagne" | "gunmetal" | "rose", string> = {
   champagne: "Or Impérial",
-  silver: "Argent Brossé",
+  silver: "Argent Brut",
   gunmetal: "Noir Obsidienne",
   rose: "Or Rose",
+};
+
+const FINISH_LABELS_EN: Record<"silver" | "champagne" | "gunmetal" | "rose", string> = {
+  champagne: "Imperial Gold",
+  silver: "Raw Silver",
+  gunmetal: "Obsidian Black",
+  rose: "Rose Gold",
 };
 
 const SIZING_ORDER_QUERY = `
@@ -777,6 +784,7 @@ export const confirmRingSize = onRequest(
       const ringItem = items.find((it) => matchSkuOrTitle(it, "AUREL-R1-", "aurel ring one")) || items[0];
       const finishKey = ringItem ? inferRingFinish(ringItem) : undefined;
       const finish = finishKey ? FINISH_LABELS_FR[finishKey] : "Titane";
+      const finishEn = finishKey ? FINISH_LABELS_EN[finishKey] : "Titanium";
 
       const firstName =
         typeof order.customer?.firstName === "string" && order.customer.firstName.trim()
@@ -805,6 +813,7 @@ export const confirmRingSize = onRequest(
           firstName,
           orderName: order.name,
           finish,
+          finishEn,
           finishKey: finishKey || null,
           currentSize,
         });

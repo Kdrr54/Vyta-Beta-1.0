@@ -204,7 +204,7 @@ export const finishes: FinishOption[] = [
   },
   {
     id: 'silver',
-    label: 'Argent Brossé',
+    label: 'Argent Brut',
     swatch: 'linear-gradient(135deg, #F2F3F5, #A9ADB5)',
     tint: '#D6D9DE',
     imgFilter: 'grayscale(1) brightness(2.2) contrast(0.9)',
