@@ -674,15 +674,15 @@ export const HealthScreen: React.FC = () => {
             justifyContent: 'space-between',
             background: isMono
               ? '#050506'
-              : 'radial-gradient(ellipse at 50% 108%, rgba(251, 146, 60, 0.36) 0%, rgba(234, 88, 12, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
+              : 'radial-gradient(ellipse at 50% 108%, rgba(56, 189, 248, 0.34) 0%, rgba(14, 165, 233, 0.14) 44%, rgba(10, 10, 12, 0.94) 78%), rgba(10, 10, 12, 0.86)',
             // GPU-optimized: removed redundant backdropFilter over pure #000000 OLED background
             borderTop: '1px solid rgba(255, 248, 240, 0.16)',
             borderLeft: '1px solid rgba(255, 248, 240, 0.12)',
             borderRight: '1px solid rgba(255, 248, 240, 0.12)',
-            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(251, 146, 60, 0.75)',
+            borderBottom: isMono ? '1.5px solid rgba(255, 255, 255, 0.45)' : '1.5px solid rgba(56, 189, 248, 0.72)',
             boxShadow: isMono
               ? '0 14px 30px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(255, 255, 255, 0.06)'
-              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(251, 146, 60, 0.2)',
+              : '0 14px 30px rgba(0, 0, 0, 0.5), 0 4px 20px rgba(56, 189, 248, 0.2)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -696,16 +696,16 @@ export const HealthScreen: React.FC = () => {
                 width: '34px',
                 height: '34px',
                 borderRadius: '50%',
-                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(251, 146, 60, 0.18)',
-                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(251, 146, 60, 0.4)',
-                boxShadow: isMono ? 'none' : '0 0 12px rgba(251, 146, 60, 0.28)',
+                background: isMono ? 'rgba(255, 255, 255, 0.08)' : 'rgba(56, 189, 248, 0.18)',
+                border: isMono ? '1px solid rgba(255, 255, 255, 0.2)' : '1px solid rgba(56, 189, 248, 0.4)',
+                boxShadow: isMono ? 'none' : '0 0 12px rgba(56, 189, 248, 0.28)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Flame size={16} color={isMono ? "#FAF7F2" : "#FB923C"} fill={isMono ? "transparent" : "rgba(251, 146, 60, 0.25)"} strokeWidth={1.8} />
+              <Flame size={16} color={isMono ? "#FAF7F2" : "#38BDF8"} fill={isMono ? "transparent" : "rgba(56, 189, 248, 0.25)"} strokeWidth={1.8} />
             </div>
           </div>
 
@@ -713,7 +713,7 @@ export const HealthScreen: React.FC = () => {
             <span className="aurel-metric-num" style={{ fontSize: '34px', fontWeight: 300, color: '#FAF7F2', lineHeight: 1 }}>
               {dayData.steps > 0 ? fmtNum(dayData.steps) : '--'}
             </span>
-            <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.72)' : '#FDBA74', marginTop: '4px', fontWeight: 600 }}>
+            <span style={{ fontSize: '10.5px', color: isMono ? 'rgba(250, 247, 242, 0.72)' : '#7DD3FC', marginTop: '4px', fontWeight: 600 }}>
               {dayData.steps > 0 ? `${dayData.activeKcal} ${language === 'fr' ? 'kcal brûlées' : 'kcal burned'}` : (language === 'fr' ? '0 kcal brûlée' : '0 kcal burned')}
             </span>
           </div>
@@ -725,8 +725,8 @@ export const HealthScreen: React.FC = () => {
                   width: `${stepsProgress}%`,
                   height: '100%',
                   borderRadius: '3px',
-                  background: isMono ? '#FAF7F2' : 'linear-gradient(90deg, #F97316, #FBBF24)',
-                  boxShadow: isMono ? '0 0 8px rgba(255, 255, 255, 0.8)' : '0 0 10px rgba(251, 146, 60, 0.9)',
+                  background: isMono ? '#FAF7F2' : 'linear-gradient(90deg, #0EA5E9, #7DD3FC)',
+                  boxShadow: isMono ? '0 0 8px rgba(255, 255, 255, 0.8)' : '0 0 10px rgba(56, 189, 248, 0.9)',
                 }}
               />
               <div
@@ -738,8 +738,8 @@ export const HealthScreen: React.FC = () => {
                   width: '8px',
                   height: '8px',
                   borderRadius: '1.5px',
-                  background: isMono ? '#FFFFFF' : '#FFF7ED',
-                  boxShadow: isMono ? '0 0 8px #FFFFFF' : '0 0 10px #FB923C',
+                  background: isMono ? '#FFFFFF' : '#E0F2FE',
+                  boxShadow: isMono ? '0 0 8px #FFFFFF' : '0 0 10px #38BDF8',
                 }}
               />
             </div>
